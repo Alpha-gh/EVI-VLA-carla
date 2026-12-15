@@ -1,0 +1,422 @@
+[
+  {
+    "frame": 1699,
+    "timestamp": 40.5499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -11943.9873,
+      -25.7094,
+      30.4933
+    ],
+    "impulse_intensity": 11944.0539
+  },
+  {
+    "frame": 1699,
+    "timestamp": 40.5499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -11943.9873,
+      -25.7094,
+      30.4933
+    ],
+    "impulse_intensity": 11944.0539
+  },
+  {
+    "frame": 1702,
+    "timestamp": 40.8499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -3365.0854,
+      -12.691,
+      47.3596
+    ],
+    "impulse_intensity": 3365.4426
+  },
+  {
+    "frame": 1702,
+    "timestamp": 40.8499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -3365.0854,
+      -12.691,
+      47.3596
+    ],
+    "impulse_intensity": 3365.4426
+  },
+  {
+    "frame": 1703,
+    "timestamp": 40.9499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -1043.692,
+      -3.9055,
+      21.5913
+    ],
+    "impulse_intensity": 1043.9226
+  },
+  {
+    "frame": 1703,
+    "timestamp": 40.9499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -1043.692,
+      -3.9055,
+      21.5913
+    ],
+    "impulse_intensity": 1043.9226
+  },
+  {
+    "frame": 1704,
+    "timestamp": 41.0499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -170.1985,
+      -0.6399,
+      3.9366
+    ],
+    "impulse_intensity": 170.2452
+  },
+  {
+    "frame": 1704,
+    "timestamp": 41.0499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -170.1985,
+      -0.6399,
+      3.9366
+    ],
+    "impulse_intensity": 170.2452
+  },
+  {
+    "frame": 1705,
+    "timestamp": 41.1499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -174.999,
+      -0.6966,
+      4.9618
+    ],
+    "impulse_intensity": 175.0707
+  },
+  {
+    "frame": 1705,
+    "timestamp": 41.1499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -174.999,
+      -0.6966,
+      4.9618
+    ],
+    "impulse_intensity": 175.0707
+  },
+  {
+    "frame": 1706,
+    "timestamp": 41.2499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -181.4408,
+      -0.7214,
+      5.3851
+    ],
+    "impulse_intensity": 181.5221
+  },
+  {
+    "frame": 1706,
+    "timestamp": 41.2499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -181.4408,
+      -0.7214,
+      5.3851
+    ],
+    "impulse_intensity": 181.5221
+  },
+  {
+    "frame": 1707,
+    "timestamp": 41.3499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -171.7281,
+      -0.7348,
+      4.7065
+    ],
+    "impulse_intensity": 171.7941
+  },
+  {
+    "frame": 1707,
+    "timestamp": 41.3499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -171.7281,
+      -0.7348,
+      4.7065
+    ],
+    "impulse_intensity": 171.7941
+  },
+  {
+    "frame": 1708,
+    "timestamp": 41.4499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -172.4746,
+      -0.8056,
+      4.5214
+    ],
+    "impulse_intensity": 172.5358
+  },
+  {
+    "frame": 1708,
+    "timestamp": 41.4499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -172.4746,
+      -0.8056,
+      4.5214
+    ],
+    "impulse_intensity": 172.5358
+  },
+  {
+    "frame": 1709,
+    "timestamp": 41.5499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -170.516,
+      -0.8451,
+      4.2947
+    ],
+    "impulse_intensity": 170.5722
+  },
+  {
+    "frame": 1709,
+    "timestamp": 41.5499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -170.516,
+      -0.8451,
+      4.2947
+    ],
+    "impulse_intensity": 170.5722
+  },
+  {
+    "frame": 1710,
+    "timestamp": 41.6499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -169.4867,
+      -0.8759,
+      4.1653
+    ],
+    "impulse_intensity": 169.5402
+  },
+  {
+    "frame": 1710,
+    "timestamp": 41.6499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -169.4867,
+      -0.8759,
+      4.1653
+    ],
+    "impulse_intensity": 169.5402
+  },
+  {
+    "frame": 1711,
+    "timestamp": 41.7499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -168.6475,
+      -0.9054,
+      4.0567
+    ],
+    "impulse_intensity": 168.6987
+  },
+  {
+    "frame": 1711,
+    "timestamp": 41.7499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -168.6475,
+      -0.9054,
+      4.0567
+    ],
+    "impulse_intensity": 168.6987
+  },
+  {
+    "frame": 1712,
+    "timestamp": 41.8499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -201.7201,
+      -1.1498,
+      4.6016
+    ],
+    "impulse_intensity": 201.7759
+  },
+  {
+    "frame": 1712,
+    "timestamp": 41.8499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -201.7201,
+      -1.1498,
+      4.6016
+    ],
+    "impulse_intensity": 201.7759
+  },
+  {
+    "frame": 1713,
+    "timestamp": 41.9499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -212.1365,
+      -1.2422,
+      4.5502
+    ],
+    "impulse_intensity": 212.1889
+  },
+  {
+    "frame": 1713,
+    "timestamp": 41.9499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -212.1365,
+      -1.2422,
+      4.5502
+    ],
+    "impulse_intensity": 212.1889
+  },
+  {
+    "frame": 1714,
+    "timestamp": 42.0499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -124.4367,
+      -0.7307,
+      2.5426
+    ],
+    "impulse_intensity": 124.4648
+  },
+  {
+    "frame": 1714,
+    "timestamp": 42.0499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -124.4367,
+      -0.7307,
+      2.5426
+    ],
+    "impulse_intensity": 124.4648
+  },
+  {
+    "frame": 1715,
+    "timestamp": 42.1499,
+    "actor_id": 26,
+    "actor_type": "vehicle.ambulance.ford",
+    "other_actor_id": 25,
+    "other_actor_type": "vehicle.tesla.model3",
+    "normal_impulse": [
+      -121.9036,
+      -0.7526,
+      2.2219
+    ],
+    "impulse_intensity": 121.9261
+  },
+  {
+    "frame": 1715,
+    "timestamp": 42.1499,
+    "actor_id": 25,
+    "actor_type": "vehicle.tesla.model3",
+    "other_actor_id": 26,
+    "other_actor_type": "vehicle.ambulance.ford",
+    "normal_impulse": [
+      -121.9036,
+      -0.7526,
+      2.2219
+    ],
+    "impulse_intensity": 121.9261
+  }
+]

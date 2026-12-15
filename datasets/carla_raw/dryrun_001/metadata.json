@@ -1,0 +1,15 @@
+{
+  "scenario_id": "dryrun_001",
+  "map_name": "Town10HD_Opt",
+  "fps": 10,
+  "fixed_delta_seconds": 0.1,
+  "num_frames_recorded": 50,
+  "camera_ids": [
+    "CAM01",
+    "CAM02",
+    "CAM03",
+    "CAM04"
+  ],
+  "start_timestamp": 37.2499,
+  "end_timestamp": 42.1499
+}

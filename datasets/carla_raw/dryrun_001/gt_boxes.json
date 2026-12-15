@@ -1,0 +1,552 @@
+[
+  {
+    "step": 0,
+    "frame": 1666,
+    "timestamp": 37.2499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 1,
+    "frame": 1667,
+    "timestamp": 37.3499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 2,
+    "frame": 1668,
+    "timestamp": 37.4499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 3,
+    "frame": 1669,
+    "timestamp": 37.5499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 4,
+    "frame": 1670,
+    "timestamp": 37.6499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 5,
+    "frame": 1671,
+    "timestamp": 37.7499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 6,
+    "frame": 1672,
+    "timestamp": 37.8499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 7,
+    "frame": 1673,
+    "timestamp": 37.9499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 8,
+    "frame": 1674,
+    "timestamp": 38.0499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 9,
+    "frame": 1675,
+    "timestamp": 38.1499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 10,
+    "frame": 1676,
+    "timestamp": 38.2499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 11,
+    "frame": 1677,
+    "timestamp": 38.3499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 12,
+    "frame": 1678,
+    "timestamp": 38.4499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 13,
+    "frame": 1679,
+    "timestamp": 38.5499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 14,
+    "frame": 1680,
+    "timestamp": 38.6499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 15,
+    "frame": 1681,
+    "timestamp": 38.7499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 16,
+    "frame": 1682,
+    "timestamp": 38.8499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 17,
+    "frame": 1683,
+    "timestamp": 38.9499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 18,
+    "frame": 1684,
+    "timestamp": 39.0499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 19,
+    "frame": 1685,
+    "timestamp": 39.1499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 20,
+    "frame": 1686,
+    "timestamp": 39.2499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 21,
+    "frame": 1687,
+    "timestamp": 39.3499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 22,
+    "frame": 1688,
+    "timestamp": 39.4499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 23,
+    "frame": 1689,
+    "timestamp": 39.5499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 24,
+    "frame": 1690,
+    "timestamp": 39.6499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 25,
+    "frame": 1691,
+    "timestamp": 39.7499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 26,
+    "frame": 1692,
+    "timestamp": 39.8499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 27,
+    "frame": 1693,
+    "timestamp": 39.9499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 28,
+    "frame": 1694,
+    "timestamp": 40.0499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 29,
+    "frame": 1695,
+    "timestamp": 40.1499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 30,
+    "frame": 1696,
+    "timestamp": 40.2499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 31,
+    "frame": 1697,
+    "timestamp": 40.3499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 32,
+    "frame": 1698,
+    "timestamp": 40.4499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 33,
+    "frame": 1699,
+    "timestamp": 40.5499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 34,
+    "frame": 1700,
+    "timestamp": 40.6499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 35,
+    "frame": 1701,
+    "timestamp": 40.7499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 36,
+    "frame": 1702,
+    "timestamp": 40.8499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 37,
+    "frame": 1703,
+    "timestamp": 40.9499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 38,
+    "frame": 1704,
+    "timestamp": 41.0499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 39,
+    "frame": 1705,
+    "timestamp": 41.1499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 40,
+    "frame": 1706,
+    "timestamp": 41.2499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 41,
+    "frame": 1707,
+    "timestamp": 41.3499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 42,
+    "frame": 1708,
+    "timestamp": 41.4499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 43,
+    "frame": 1709,
+    "timestamp": 41.5499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 44,
+    "frame": 1710,
+    "timestamp": 41.6499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 45,
+    "frame": 1711,
+    "timestamp": 41.7499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 46,
+    "frame": 1712,
+    "timestamp": 41.8499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 47,
+    "frame": 1713,
+    "timestamp": 41.9499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 48,
+    "frame": 1714,
+    "timestamp": 42.0499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  },
+  {
+    "step": 49,
+    "frame": 1715,
+    "timestamp": 42.1499,
+    "cameras": {
+      "CAM01": [],
+      "CAM02": [],
+      "CAM03": [],
+      "CAM04": []
+    }
+  }
+]

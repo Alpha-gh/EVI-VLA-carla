@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import socket
+import subprocess
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -142,14 +145,67 @@ def _make_walker_control(
     )
 
 
-def _find_blueprint(bp_lib: Any, candidates: Sequence[str]) -> Any:
-    """Pick the first available blueprint from `candidates`, falling back to filter."""
-    for bp_id in candidates:
+def _is_four_wheeled(bp: Any) -> bool:
+    """Return True if blueprint has 4 wheels (or lacks wheel metadata in mocks)."""
+    if hasattr(bp, "has_attribute") and bp.has_attribute("number_of_wheels"):
         try:
-            return bp_lib.find(bp_id)
+            return int(bp.get_attribute("number_of_wheels").as_int()) == 4
         except Exception:
-            continue
-    return bp_lib.find(candidates[0])
+            return True
+    return True
+
+
+def _find_blueprint(
+    bp_lib: Any,
+    candidates: Sequence[str],
+    *,
+    fallback_filter: str = "vehicle.*",
+    require_four_wheels: bool = False,
+) -> Any:
+    """Safely resolve a blueprint from `candidates` via `filter()`, with fallback.
+
+    Supports exact blueprint IDs as well as wildcard patterns (e.g., `*ambulance*`).
+    Never calls `bp_lib.find(...)` directly on unverified candidate IDs.
+    """
+    for pattern in candidates:
+        matches: list[Any] = []
+        if hasattr(bp_lib, "filter"):
+            try:
+                matches = list(bp_lib.filter(pattern))
+            except Exception:
+                matches = []
+        elif hasattr(bp_lib, "find") and "*" not in pattern:
+            try:
+                matches = [bp_lib.find(pattern)]
+            except Exception:
+                matches = []
+
+        if require_four_wheels:
+            four_wheel_matches = [bp for bp in matches if _is_four_wheeled(bp)]
+            if four_wheel_matches:
+                return four_wheel_matches[0]
+        elif matches:
+            return matches[0]
+
+    # Fall back to broad library filter so missing specific IDs never crash a scenario.
+    fallback_matches: list[Any] = []
+    if hasattr(bp_lib, "filter"):
+        try:
+            fallback_matches = list(bp_lib.filter(fallback_filter))
+        except Exception:
+            fallback_matches = []
+
+    if require_four_wheels and fallback_matches:
+        four_wheel_fallback = [bp for bp in fallback_matches if _is_four_wheeled(bp)]
+        if four_wheel_fallback:
+            return four_wheel_fallback[0]
+
+    if fallback_matches:
+        return fallback_matches[0]
+
+    raise RuntimeError(
+        f"No blueprints matched candidates {list(candidates)} or fallback filter {fallback_filter!r}."
+    )
 
 
 class ScenarioGenerator:
@@ -180,17 +236,59 @@ class ScenarioGenerator:
 
         cx, cy, cz = spec.intersection_center
         bp_lib = world.get_blueprint_library()
+        bp_cfg = getattr(self.rig_config, "blueprints", {}) or {}
+        sedan_candidates = bp_cfg.get(
+            "sedans",
+            [
+                "vehicle.tesla.model3",
+                "vehicle.lincoln.mkz",
+                "vehicle.dodge.charger",
+                "*sedan*",
+                "*charger*",
+                "*model3*",
+            ],
+        )
+        van_candidates = bp_cfg.get(
+            "vans",
+            [
+                "vehicle.ambulance.ford",
+                "vehicle.sprinter.mercedes",
+                "*ambulance*",
+                "*sprinter*",
+                "*van*",
+            ],
+        )
+        truck_candidates = bp_cfg.get(
+            "trucks",
+            [
+                "vehicle.carlacola.actors",
+                "vehicle.fuso.mitsubishi",
+                "vehicle.firetruck.actors",
+                "*carlacola*",
+                "*fuso*",
+                "*truck*",
+            ],
+        )
+        walker_candidates = bp_cfg.get(
+            "walkers",
+            [
+                "walker.pedestrian.0015",
+                "walker.pedestrian.0016",
+                "walker.pedestrian.*",
+            ],
+        )
+
         sedan_bp = _find_blueprint(
-            bp_lib, ["vehicle.tesla.model3", "vehicle.audi.a2", "vehicle.lincoln.mkz_2020"]
+            bp_lib, sedan_candidates, fallback_filter="vehicle.*", require_four_wheels=True
         )
         van_bp = _find_blueprint(
-            bp_lib, ["vehicle.ford.ambulance", "vehicle.volkswagen.t2"]
+            bp_lib, van_candidates, fallback_filter="vehicle.*", require_four_wheels=True
         )
         truck_bp = _find_blueprint(
-            bp_lib, ["vehicle.carlamotors.carlacola", "vehicle.mitsubishi.fusorosa"]
+            bp_lib, truck_candidates, fallback_filter="vehicle.*", require_four_wheels=True
         )
         walker_bp = _find_blueprint(
-            bp_lib, ["walker.pedestrian.0001", "walker.pedestrian.0002"]
+            bp_lib, walker_candidates, fallback_filter="walker.pedestrian.*", require_four_wheels=False
         )
 
         actors: list[Any] = []
@@ -384,6 +482,89 @@ class ScenarioGenerator:
         ]
 
 
+def wait_for_carla_port(
+    host: str,
+    port: int,
+    *,
+    timeout_seconds: float = 90.0,
+    poll_interval: float = 0.5,
+    process: subprocess.Popen[bytes] | None = None,
+) -> None:
+    """Wait until CARLA RPC TCP port accepts connections or raise TimeoutError."""
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if process is not None and process.poll() is not None:
+            raise RuntimeError(
+                f"CarlaUnreal.exe exited prematurely with code {process.returncode} "
+                f"before opening {host}:{port}."
+            )
+        try:
+            with socket.create_connection((host, port), timeout=1.0):
+                return
+        except OSError:
+            time.sleep(poll_interval)
+    raise TimeoutError(
+        f"Timed out after {timeout_seconds:.1f}s waiting for CARLA server on {host}:{port}."
+    )
+
+
+def resolve_carla_executable(carla_path: str | Path) -> Path:
+    """Resolve `CarlaUnreal.exe` (or any `Carla*.exe`) from a file or root folder."""
+    candidate = Path(carla_path)
+    if candidate.is_file():
+        return candidate
+    if candidate.is_dir():
+        preferred = candidate / "CarlaUnreal.exe"
+        if preferred.is_file():
+            return preferred
+        matches = sorted(candidate.glob("Carla*.exe"))
+        if matches:
+            return matches[0]
+    raise FileNotFoundError(
+        f"No CarlaUnreal.exe or Carla*.exe found in: {candidate}"
+    )
+
+
+def launch_carla_server(
+    carla_exe: str | Path,
+    host: str = "localhost",
+    port: int = 2000,
+    *,
+    timeout_seconds: float = 90.0,
+) -> subprocess.Popen[bytes]:
+    """Launch `CarlaUnreal.exe -RenderOffScreen` and wait until `port` responds."""
+    exe_path = resolve_carla_executable(carla_exe)
+
+    cmd = [str(exe_path), "-RenderOffScreen"]
+    if port != 2000:
+        cmd.append(f"-carla-rpc-port={port}")
+
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(exe_path.parent),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        wait_for_carla_port(host, port, timeout_seconds=timeout_seconds, process=proc)
+    except Exception:
+        stop_carla_server(proc)
+        raise
+    return proc
+
+
+def stop_carla_server(proc: subprocess.Popen[bytes] | None) -> None:
+    """Cleanly terminate a background `CarlaUnreal.exe` subprocess."""
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=10.0)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5.0)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """CLI entrypoint for running a CARLA 1.0 scripted CCTV episode."""
     parser = argparse.ArgumentParser(
@@ -422,18 +603,60 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=42,
         help="Random seed recorded in scenario_manifest.json.",
     )
+    parser.add_argument(
+        "--carla-exe",
+        default=None,
+        help=(
+            "Optional path to CarlaUnreal.exe to launch in -RenderOffScreen mode "
+            "before running the scenario and terminate on exit."
+        ),
+    )
+    parser.add_argument(
+        "--auto-launch",
+        action="store_true",
+        help=(
+            "Auto-launch CarlaUnreal.exe -RenderOffScreen using `carla_root` from "
+            "configs/carla_rig.yaml (or --carla-exe) and terminate it on exit."
+        ),
+    )
+    parser.add_argument(
+        "--launch-timeout",
+        type=float,
+        default=90.0,
+        help="Seconds to wait for auto-launched CARLA port to respond (default: 90.0).",
+    )
     args = parser.parse_args(argv)
 
     rig_cfg = load_rig_config(args.config)
-    generator = ScenarioGenerator(rig_cfg)
-    spec = ScenarioSpec(
-        scenario_id=args.scenario_id,
-        scenario_type=args.scenario,  # type: ignore[arg-type]
-        duration_seconds=args.duration,
-        seed=args.seed,
-    )
-    out_dir = generator.run_scenario(spec, output_root=args.output_root)
-    print(f"Recorded episode saved to: {out_dir}")
+    exe_to_launch: str | None = args.carla_exe
+    if exe_to_launch is None and args.auto_launch:
+        if not rig_cfg.carla_root:
+            raise RuntimeError(
+                "--auto-launch requires `carla_root` in configs/carla_rig.yaml or --carla-exe."
+            )
+        exe_to_launch = str(resolve_carla_executable(rig_cfg.carla_root))
+
+    server_proc: subprocess.Popen[bytes] | None = None
+    try:
+        if exe_to_launch is not None:
+            server_proc = launch_carla_server(
+                exe_to_launch,
+                host=rig_cfg.host,
+                port=rig_cfg.port,
+                timeout_seconds=args.launch_timeout,
+            )
+
+        generator = ScenarioGenerator(rig_cfg)
+        spec = ScenarioSpec(
+            scenario_id=args.scenario_id,
+            scenario_type=args.scenario,  # type: ignore[arg-type]
+            duration_seconds=args.duration,
+            seed=args.seed,
+        )
+        out_dir = generator.run_scenario(spec, output_root=args.output_root)
+        print(f"Recorded episode saved to: {out_dir}")
+    finally:
+        stop_carla_server(server_proc)
 
 
 if __name__ == "__main__":  # pragma: no cover

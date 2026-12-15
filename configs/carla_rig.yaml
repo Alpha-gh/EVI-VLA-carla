@@ -1,15 +1,19 @@
 # CARLA 1.0 (Unreal Engine 5.8) 4-Camera Fixed Junction CCTV Rig Configuration
+carla_root: "C:\\CARLA_1.0\\Carla-1.0-Win64-Shipping"
+
 connection:
   host: "localhost"
   port: 2000
-  timeout_seconds: 20.0
+  timeout_seconds: 30.0
   traffic_manager_port: 8000
 
 world:
   map_name: "Town10HD_Opt"
   synchronous_mode: true
+  no_rendering_mode: false
   fps: 10
   fixed_delta_seconds: 0.1
+  warmup_ticks: 5
 
 projection:
   max_distance_m: 60.0
@@ -40,3 +44,36 @@ cameras:
   - camera_id: "CAM04"
     location: {x: -61.0, y: 4.0, z: 7.0}
     rotation: {pitch: -28.0, yaw: 45.0, roll: 0.0}
+
+# Verified CARLA 1.0 (UE 5.8) blueprint candidate lists
+blueprints:
+  sedans:
+    - "vehicle.tesla.model3"
+    - "vehicle.lincoln.mkz"
+    - "vehicle.dodge.charger"
+    - "vehicle.taxi.ford"
+    - "vehicle.kia.niro"
+    - "vehicle.ue4.audi.tt"
+    - "vehicle.ue4.chevrolet.impala"
+    - "vehicle.ue4.ford.crown"
+    - "*charger*"
+    - "*sedan*"
+  vans:
+    - "vehicle.ambulance.ford"
+    - "vehicle.sprinter.mercedes"
+    - "*ambulance*"
+    - "*sprinter*"
+    - "*van*"
+  trucks:
+    - "vehicle.carlacola.actors"
+    - "vehicle.fuso.mitsubishi"
+    - "vehicle.firetruck.actors"
+    - "*carlacola*"
+    - "*fuso*"
+    - "*truck*"
+  walkers:
+    - "walker.pedestrian.0015"
+    - "walker.pedestrian.0016"
+    - "walker.pedestrian.0017"
+    - "walker.pedestrian.0018"
+    - "walker.pedestrian.*"

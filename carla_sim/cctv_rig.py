@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import queue
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,19 +45,23 @@ class CameraSpec:
 class RigConfig:
     """Top-level configuration parsed from `configs/carla_rig.yaml`."""
 
+    carla_root: str = ""
     host: str = "localhost"
     port: int = 2000
-    timeout_seconds: float = 20.0
+    timeout_seconds: float = 30.0
     traffic_manager_port: int = 8000
     map_name: str = "Town10HD_Opt"
     synchronous_mode: bool = True
+    no_rendering_mode: bool = False
     fps: int = 10
     fixed_delta_seconds: float = 0.1
+    warmup_ticks: int = 5
     max_distance_m: float = 60.0
     min_bbox_area_px: float = 16.0
     occlusion_threshold: float = 0.50
     output_root: str = "datasets/carla_raw"
     cameras: list[CameraSpec] = field(default_factory=list)
+    blueprints: dict[str, list[str]] = field(default_factory=dict)
 
 
 def load_rig_config(config_path: str | Path = "configs/carla_rig.yaml") -> RigConfig:
@@ -86,19 +91,26 @@ def load_rig_config(config_path: str | Path = "configs/carla_rig.yaml") -> RigCo
         )
 
     return RigConfig(
+        carla_root=str(raw.get("carla_root", "")),
         host=str(conn.get("host", "localhost")),
         port=int(conn.get("port", 2000)),
-        timeout_seconds=float(conn.get("timeout_seconds", 20.0)),
+        timeout_seconds=float(conn.get("timeout_seconds", 30.0)),
         traffic_manager_port=int(conn.get("traffic_manager_port", 8000)),
         map_name=str(world.get("map_name", "Town10HD_Opt")),
         synchronous_mode=bool(world.get("synchronous_mode", True)),
+        no_rendering_mode=bool(world.get("no_rendering_mode", False)),
         fps=int(world.get("fps", 10)),
         fixed_delta_seconds=float(world.get("fixed_delta_seconds", 0.1)),
+        warmup_ticks=int(world.get("warmup_ticks", 5)),
         max_distance_m=float(proj.get("max_distance_m", 60.0)),
         min_bbox_area_px=float(proj.get("min_bbox_area_px", 16.0)),
         occlusion_threshold=float(proj.get("occlusion_threshold", 0.50)),
         output_root=str(output.get("root_dir", "datasets/carla_raw")),
         cameras=cameras,
+        blueprints={
+            str(k): [str(item) for item in v]
+            for k, v in raw.get("blueprints", {}).items()
+        },
     )
 
 
@@ -162,13 +174,33 @@ class CarlaCCTVRig:
         elif self._carla is not None:
             self.client = self._carla.Client(self.config.host, self.config.port)
         else:
+            py_tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
+            whl_hint = (
+                f"{Path(self.config.carla_root) / 'PythonAPI' / 'carla' / 'dist' / f'carla-1.0-{py_tag}-{py_tag}-win_amd64.whl'}"
+                if self.config.carla_root
+                else f"<CARLA_ROOT>/PythonAPI/carla/dist/carla-1.0-{py_tag}-{py_tag}-win_amd64.whl"
+            )
             raise RuntimeError(
-                "The `carla` Python package is not available. Install CARLA 1.0 PythonAPI "
-                "or inject a client_factory for offline testing."
+                "The `carla` Python package is missing from the active Python environment "
+                f"({sys.executable}). Install the matching CARLA 1.0 wheel with:\n"
+                f"  {Path(sys.executable).with_name('pip.exe')} install \"{whl_hint}\""
             )
 
         self.client.set_timeout(self.config.timeout_seconds)
-        self.world = self.client.get_world()
+        try:
+            self.world = self.client.get_world()
+        except Exception as exc:
+            exe_hint = (
+                str(Path(self.config.carla_root) / "CarlaUnreal.exe")
+                if self.config.carla_root
+                else "CarlaUnreal.exe"
+            )
+            raise RuntimeError(
+                f"CARLA server (CarlaUnreal.exe) is not responding on "
+                f"{self.config.host}:{self.config.port}. Start `{exe_hint}` first "
+                f"(or pass `--auto-launch` / `--carla-exe` to scenario_generator). "
+                f"Underlying error: {exc}"
+            ) from exc
 
         if load_configured_map:
             current_map = self.world.get_map().name
@@ -180,6 +212,8 @@ class CarlaCCTVRig:
         settings = self.world.get_settings()
         settings.synchronous_mode = self.config.synchronous_mode
         settings.fixed_delta_seconds = self.config.fixed_delta_seconds
+        if hasattr(settings, "no_rendering_mode"):
+            settings.no_rendering_mode = self.config.no_rendering_mode
         self.world.apply_settings(settings)
 
         self.traffic_manager = self.client.get_trafficmanager(
@@ -210,6 +244,23 @@ class CarlaCCTVRig:
             self._camera_queues[spec.camera_id] = cam_queue
             self._camera_transforms[spec.camera_id] = sensor.get_transform()
         return dict(self._camera_sensors)
+
+    def warmup_cameras(self, warmup_ticks: int | None = None) -> None:
+        """Advance synchronous ticks and drain camera queues to initialize UE5 render targets."""
+        if self.world is None:
+            raise RuntimeError("Call connect() before warmup_cameras().")
+        ticks = self.config.warmup_ticks if warmup_ticks is None else int(warmup_ticks)
+        if ticks <= 0:
+            return
+
+        for _ in range(ticks):
+            self.world.tick()
+            for cam_queue in self._camera_queues.values():
+                while True:
+                    try:
+                        cam_queue.get_nowait()
+                    except queue.Empty:
+                        break
 
     def attach_collision_sensors(self, vehicles: Sequence[Any]) -> list[Any]:
         """Attach `sensor.other.collision` to each scenario vehicle for GT event logging."""
@@ -307,6 +358,7 @@ class CarlaCCTVRig:
             if collision_vehicles:
                 self.attach_collision_sensors(collision_vehicles)
             self.spawn_cameras()
+            self.warmup_cameras()
 
             for step_idx in range(num_frames):
                 if step_callback is not None:

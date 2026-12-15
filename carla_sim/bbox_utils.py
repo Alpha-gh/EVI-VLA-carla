@@ -146,9 +146,9 @@ def _classify_actor(actor: Any) -> str:
     type_id = str(getattr(actor, "type_id", "")).lower()
     if type_id.startswith("walker."):
         return "pedestrian"
-    if "truck" in type_id or "carlacola" in type_id or "firetruck" in type_id:
+    if "truck" in type_id or "carlacola" in type_id or "firetruck" in type_id or "fuso" in type_id:
         return "truck"
-    if "van" in type_id or "ambulance" in type_id:
+    if "van" in type_id or "ambulance" in type_id or "sprinter" in type_id:
         return "van"
     if "motorcycle" in type_id or "harley" in type_id or "kawasaki" in type_id or "yamaha" in type_id:
         return "motorcycle"

@@ -1,0 +1,12 @@
+{
+  "scenario_id": "dryrun_001",
+  "scenario_type": "rear_end_collision",
+  "label": 1,
+  "is_positive": true,
+  "is_hard_negative": false,
+  "duration_seconds": 5.0,
+  "num_frames": 50,
+  "seed": 42,
+  "weather_preset": "clear_noon",
+  "recorder_log_path": "C:\\Documents\\EVI_VLA_sim\\EVI-VLA-carla\\datasets\\carla_raw\\dryrun_001\\simulation_recorder.log"
+}

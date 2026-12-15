@@ -332,3 +332,122 @@ class TestDegradationEngine:
         assert manifest["camera_status"]["CAM01"] == "degraded"
         assert (out_dir / "gt_boxes.json").exists()
         assert (out_dir / "gt_events.json").exists()
+
+
+class TestAutoLaunchServer:
+    """Verify --carla-exe / --auto-launch subprocess lifecycle helpers."""
+
+    def test_launch_and_stop_carla_server(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import carla_sim.scenario_generator as sg_mod
+
+        fake_exe = tmp_path / "CarlaUnreal.exe"
+        fake_exe.write_bytes(b"")
+
+        spawned: dict[str, Any] = {}
+
+        class _FakeProc:
+            def __init__(self, cmd: list[str], **kwargs: Any) -> None:
+                self.cmd = cmd
+                self.kwargs = kwargs
+                self.returncode: int | None = None
+                self.terminated = False
+
+            def poll(self) -> int | None:
+                return self.returncode
+
+            def terminate(self) -> None:
+                self.terminated = True
+                self.returncode = 0
+
+            def wait(self, timeout: float | None = None) -> int:
+                return 0
+
+            def kill(self) -> None:
+                self.returncode = -9
+
+        def _fake_popen(cmd: list[str], **kwargs: Any) -> _FakeProc:
+            proc = _FakeProc(cmd, **kwargs)
+            spawned["proc"] = proc
+            return proc
+
+        monkeypatch.setattr(sg_mod.subprocess, "Popen", _fake_popen)
+        monkeypatch.setattr(sg_mod, "wait_for_carla_port", lambda *a, **kw: None)
+
+        proc = sg_mod.launch_carla_server(fake_exe, host="localhost", port=2000)
+        assert spawned["proc"].cmd == [str(fake_exe), "-RenderOffScreen"]
+        sg_mod.stop_carla_server(proc)
+        assert spawned["proc"].terminated is True
+
+        # Fallback to Carla*.exe inside a directory when CarlaUnreal.exe is absent
+        alt_dir = tmp_path / "carla_alt"
+        alt_dir.mkdir()
+        alt_exe = alt_dir / "CarlaUE5.exe"
+        alt_exe.write_bytes(b"")
+        assert sg_mod.resolve_carla_executable(alt_dir) == alt_exe
+
+
+class TestBlueprintResolution:
+    """Verify safe wildcard and fallback resolution in `_find_blueprint`."""
+
+    def test_wildcard_and_fallback_with_missing_primary_ids(self) -> None:
+        import fnmatch
+        from carla_sim.scenario_generator import _find_blueprint
+
+        class _StrictBP:
+            def __init__(self, bp_id: str, wheels: int | None = None) -> None:
+                self.id = bp_id
+                self._wheels = wheels
+
+            def has_attribute(self, name: str) -> bool:
+                return name == "number_of_wheels" and self._wheels is not None
+
+            def get_attribute(self, name: str) -> Any:
+                return type("Attr", (), {"as_int": lambda _s: self._wheels})()
+
+        class _StrictBPLib:
+            def __init__(self, blueprints: list[_StrictBP]) -> None:
+                self._bps = blueprints
+
+            def find(self, bp_id: str) -> _StrictBP:
+                raise IndexError(f"blueprint '{bp_id}' not found")
+
+            def filter(self, pattern: str) -> list[_StrictBP]:
+                return [bp for bp in self._bps if fnmatch.fnmatch(bp.id, pattern)]
+
+        lib = _StrictBPLib(
+            [
+                _StrictBP("vehicle.bh.crossbike", wheels=2),
+                _StrictBP("vehicle.ambulance.ford", wheels=4),
+                _StrictBP("vehicle.dodge.charger", wheels=4),
+                _StrictBP("walker.pedestrian.0015"),
+            ]
+        )
+
+        # Wildcard match skips exact missing 0.9.x IDs
+        van = _find_blueprint(
+            lib,
+            ["vehicle.ford.ambulance", "*ambulance*"],
+            fallback_filter="vehicle.*",
+            require_four_wheels=True,
+        )
+        assert van.id == "vehicle.ambulance.ford"
+
+        # When no candidate matches, fallback_filter skips 2-wheeled crossbike
+        sedan = _find_blueprint(
+            lib,
+            ["vehicle.nonexistent.sedan", "*doesnotexist*"],
+            fallback_filter="vehicle.*",
+            require_four_wheels=True,
+        )
+        assert sedan.id in {"vehicle.ambulance.ford", "vehicle.dodge.charger"}
+
+        # Walker fallback resolves without 4-wheel restriction
+        walker = _find_blueprint(
+            lib,
+            ["walker.pedestrian.0001"],
+            fallback_filter="walker.pedestrian.*",
+            require_four_wheels=False,
+        )
+        assert walker.id == "walker.pedestrian.0015"

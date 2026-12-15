@@ -377,3 +377,58 @@ class TestCarlaCCTVRig:
         assert world.settings.synchronous_mode is False
         assert tm.synchronous_mode is False
         assert all(s.destroyed for s in world.sensors)
+
+    def test_connect_error_messages_distinguish_missing_pkg_vs_server(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import carla_sim.cctv_rig as cctv_mod
+
+        cfg_path = Path(__file__).resolve().parents[1] / "configs" / "carla_rig.yaml"
+        cfg = load_rig_config(cfg_path)
+        assert cfg.carla_root == r"C:\CARLA_1.0\Carla-1.0-Win64-Shipping"
+        assert cfg.timeout_seconds == pytest.approx(30.0)
+        assert cfg.no_rendering_mode is False
+        assert cfg.warmup_ticks == 5
+
+        # (a) Missing carla package
+        monkeypatch.setattr(cctv_mod, "carla", None)
+        rig_no_pkg = CarlaCCTVRig(cfg)
+        with pytest.raises(RuntimeError, match="pip.exe"):
+            rig_no_pkg.connect(load_configured_map=False)
+
+        # (b) CARLA server not responding
+        class _UnreachableClient:
+            def set_timeout(self, timeout: float) -> None:
+                pass
+
+            def get_world(self) -> Any:
+                raise RuntimeError("time-out of 20000ms while waiting for the simulator")
+
+        rig_no_srv = CarlaCCTVRig(cfg, client_factory=lambda h, p: _UnreachableClient())
+        with pytest.raises(RuntimeError, match="CarlaUnreal.exe"):
+            rig_no_srv.connect(load_configured_map=False)
+
+    def test_warmup_and_stale_frame_draining(self) -> None:
+        cfg_path = Path(__file__).resolve().parents[1] / "configs" / "carla_rig.yaml"
+        cfg = load_rig_config(cfg_path)
+        world = _MockWorld([])
+        tm = _MockTrafficManager()
+        rig = CarlaCCTVRig(cfg, client_factory=lambda h, p: _MockClient(world, tm))
+
+        rig.connect(load_configured_map=False)
+        rig.spawn_cameras()
+        # Inject stale earlier frames before warmup
+        for cam_q in rig._camera_queues.values():
+            cam_q.put(_MockImage(frame=50, width=1280, height=720))
+
+        rig.warmup_cameras(warmup_ticks=5)
+        assert world.frame == 105
+        assert all(cam_q.empty() for cam_q in rig._camera_queues.values())
+
+        # Inject a stale frame alongside the real tick frame and verify draining
+        for cam_q in rig._camera_queues.values():
+            cam_q.put(_MockImage(frame=99, width=1280, height=720))
+        expected = world.tick()
+        pulled = rig._pull_synchronized_frames(expected, timeout_seconds=1.0)
+        assert all(int(img.frame) == expected for img in pulled.values())
+        rig.cleanup()
