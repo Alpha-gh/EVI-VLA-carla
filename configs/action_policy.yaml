@@ -1,0 +1,35 @@
+# Cost-Sensitive Tiered Action Gate Policy for EVI-VLA
+# Bayes-optimal probability threshold: tau(a) = C_FP(a) / (C_FP(a) + C_FN(a))
+
+u_abstain: 0.45
+conflict_min_contradicts: 1
+conflict_high_conf_threshold: 0.65
+global_threshold: 0.70
+
+actions:
+  LOG_FOR_REVIEW:
+    c_fp: 1.0
+    c_fn: 9.0
+    # tau = 1 / (1 + 9) = 0.10
+    min_k_supports: 0
+    min_quality: 0.0
+    max_uncertainty: 1.0
+    risk_level: "low"
+
+  TRAFFIC_OPERATOR_ALERT:
+    c_fp: 1.0
+    c_fn: 3.0
+    # tau = 1 / (1 + 3) = 0.25
+    min_k_supports: 1
+    min_quality: 0.35
+    max_uncertainty: 1.0
+    risk_level: "medium"
+
+  REQUEST_EMERGENCY_RESPONSE:
+    c_fp: 4.0
+    c_fn: 1.0
+    # tau = 4 / (4 + 1) = 0.80
+    min_k_supports: 2
+    min_quality: 0.35
+    max_uncertainty: 0.25
+    risk_level: "critical"

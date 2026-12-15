@@ -1,0 +1,334 @@
+"""Unit tests for Task 3: scripted scenarios, hard negatives, and counterfactual degradations."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from carla_sim.cctv_rig import load_rig_config
+from carla_sim.degradations import (
+    SENSOR_CORRUPTIONS,
+    WEATHER_PRESETS,
+    CounterfactualDegradationEngine,
+    load_degradation_config,
+)
+from carla_sim.scenario_generator import (
+    ALL_SCENARIOS,
+    HARD_NEGATIVE_SCENARIOS,
+    POSITIVE_SCENARIOS,
+    ScenarioGenerator,
+    ScenarioSpec,
+)
+
+
+@dataclass
+class _Vec3:
+    x: float
+    y: float
+    z: float
+
+
+@dataclass
+class _Rot:
+    pitch: float
+    yaw: float
+    roll: float
+
+
+@dataclass
+class _Transform:
+    location: _Vec3
+    rotation: _Rot
+
+
+@dataclass
+class _BBox:
+    location: _Vec3
+    extent: _Vec3
+
+
+class _MockActor:
+    def __init__(self, actor_id: int, bp_id: str, transform: _Transform) -> None:
+        self.id = actor_id
+        self.type_id = bp_id
+        self._transform = transform
+        self.is_alive = True
+        self.destroyed = False
+        self.controls: list[Any] = []
+        self.bounding_box = _BBox(_Vec3(0.0, 0.0, 0.9), _Vec3(2.0, 0.9, 0.8))
+
+    def get_transform(self) -> _Transform:
+        return self._transform
+
+    def apply_control(self, control: Any) -> None:
+        self.controls.append(control)
+
+    def destroy(self) -> None:
+        self.destroyed = True
+        self.is_alive = False
+
+
+class _MockSensor(_MockActor):
+    def __init__(self, actor_id: int, bp_id: str, transform: _Transform) -> None:
+        super().__init__(actor_id, bp_id, transform)
+        self.callback: Any = None
+        self.stopped = False
+
+    def listen(self, cb: Any) -> None:
+        self.callback = cb
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+class _MockImage:
+    def __init__(self, frame: int, width: int, height: int) -> None:
+        self.frame = frame
+        self.width = width
+        self.height = height
+        arr = np.full((height, width, 4), 128, dtype=np.uint8)
+        arr[:, :, 0] = 60
+        arr[:, :, 1] = 140
+        arr[:, :, 2] = 210
+        arr[:, :, 3] = 255
+        self.raw_data = arr.tobytes()
+
+
+class _MockSettings:
+    def __init__(self) -> None:
+        self.synchronous_mode = False
+        self.fixed_delta_seconds: float | None = None
+
+
+class _MockTM:
+    def __init__(self) -> None:
+        self.synchronous_mode = False
+
+    def set_synchronous_mode(self, enabled: bool) -> None:
+        self.synchronous_mode = enabled
+
+
+class _MockBP:
+    def __init__(self, bp_id: str) -> None:
+        self.id = bp_id
+
+    def set_attribute(self, k: str, v: str) -> None:
+        pass
+
+
+class _MockBPLib:
+    def find(self, bp_id: str) -> _MockBP:
+        return _MockBP(bp_id)
+
+
+class _MockWorld:
+    def __init__(self) -> None:
+        self.settings = _MockSettings()
+        self.actors: list[_MockActor] = []
+        self.sensors: list[_MockSensor] = []
+        self.frame = 0
+        self.elapsed = 0.0
+        self.weather_history: list[Any] = []
+        self._next_id = 1
+
+    def get_map(self) -> Any:
+        return type("M", (), {"name": "Town10HD_Opt"})()
+
+    def get_settings(self) -> _MockSettings:
+        s = _MockSettings()
+        s.synchronous_mode = self.settings.synchronous_mode
+        s.fixed_delta_seconds = self.settings.fixed_delta_seconds
+        return s
+
+    def apply_settings(self, s: _MockSettings) -> None:
+        self.settings.synchronous_mode = s.synchronous_mode
+        self.settings.fixed_delta_seconds = s.fixed_delta_seconds
+
+    def get_blueprint_library(self) -> _MockBPLib:
+        return _MockBPLib()
+
+    def spawn_actor(self, bp: _MockBP, transform: Any, attach_to: Any = None) -> Any:
+        aid = self._next_id
+        self._next_id += 1
+        tf = (
+            _Transform(_Vec3(**transform["location"]), _Rot(**transform["rotation"]))
+            if isinstance(transform, dict)
+            else transform
+        )
+        if bp.id.startswith("sensor."):
+            sensor = _MockSensor(aid, bp.id, tf)
+            self.sensors.append(sensor)
+            return sensor
+        actor = _MockActor(aid, bp.id, tf)
+        self.actors.append(actor)
+        return actor
+
+    def get_actors(self) -> list[_MockActor]:
+        return self.actors
+
+    def get_snapshot(self) -> Any:
+        ts = type("TS", (), {"elapsed_seconds": self.elapsed})()
+        return type("Snap", (), {"timestamp": ts})()
+
+    def set_weather(self, weather: Any) -> None:
+        self.weather_history.append(weather)
+
+    def tick(self) -> int:
+        self.frame += 1
+        self.elapsed += 0.1
+        for sensor in self.sensors:
+            if sensor.type_id == "sensor.camera.rgb" and sensor.callback is not None:
+                sensor.callback(_MockImage(self.frame, 1280, 720))
+        return self.frame
+
+
+class _MockClient:
+    def __init__(self, world: _MockWorld, tm: _MockTM) -> None:
+        self._world = world
+        self._tm = tm
+        self.recorder_calls: list[tuple[str, Any]] = []
+
+    def set_timeout(self, timeout: float) -> None:
+        pass
+
+    def get_world(self) -> _MockWorld:
+        return self._world
+
+    def load_world(self, map_name: str) -> _MockWorld:
+        return self._world
+
+    def get_trafficmanager(self, port: int) -> _MockTM:
+        return self._tm
+
+    def start_recorder(self, path: str, additional_data: bool) -> None:
+        self.recorder_calls.append(("start", path))
+
+    def stop_recorder(self) -> None:
+        self.recorder_calls.append(("stop", None))
+
+    def replay_file(self, path: str, start: float, duration: float, follow_id: int) -> None:
+        self.recorder_calls.append(("replay", path))
+
+
+class TestScenarioGenerator:
+    """Tests for positive incidents, hard negatives, and native recorder lifecycle."""
+
+    @pytest.mark.parametrize("scenario_type", sorted(ALL_SCENARIOS))
+    def test_all_scenario_types_run_and_cleanup(self, tmp_path: Path, scenario_type: str) -> None:
+        cfg_path = Path(__file__).resolve().parents[1] / "configs" / "carla_rig.yaml"
+        rig_cfg = load_rig_config(cfg_path)
+        world = _MockWorld()
+        tm = _MockTM()
+        client = _MockClient(world, tm)
+
+        gen = ScenarioGenerator(rig_cfg, client_factory=lambda h, p: client)
+        spec = ScenarioSpec(
+            scenario_id=f"test_{scenario_type}",
+            scenario_type=scenario_type,  # type: ignore[arg-type]
+            duration_seconds=0.5,
+        )
+        out_dir = gen.run_scenario(spec, output_root=tmp_path, load_configured_map=False)
+
+        manifest = json.loads((out_dir / "scenario_manifest.json").read_text(encoding="utf-8"))
+        assert manifest["scenario_type"] == scenario_type
+        assert manifest["label"] == (1 if scenario_type in POSITIVE_SCENARIOS else 0)
+        assert manifest["is_hard_negative"] == (scenario_type in HARD_NEGATIVE_SCENARIOS)
+        assert client.recorder_calls[0][0] == "start"
+        assert client.recorder_calls[-1][0] == "stop"
+        assert world.settings.synchronous_mode is False
+        assert all(a.destroyed for a in world.actors)
+
+
+class TestDegradationEngine:
+    """Tests for weather replays and sensor corruption twins."""
+
+    def _create_clean_episode(self, tmp_path: Path) -> Path:
+        cfg_path = Path(__file__).resolve().parents[1] / "configs" / "carla_rig.yaml"
+        rig_cfg = load_rig_config(cfg_path)
+        world = _MockWorld()
+        tm = _MockTM()
+        client = _MockClient(world, tm)
+        gen = ScenarioGenerator(rig_cfg, client_factory=lambda h, p: client)
+        spec = ScenarioSpec(
+            scenario_id="carla_clean_01",
+            scenario_type="rear_end_collision",
+            duration_seconds=1.0,
+        )
+        return gen.run_scenario(spec, output_root=tmp_path / "raw", load_configured_map=False)
+
+    @pytest.mark.parametrize("weather", sorted(WEATHER_PRESETS))
+    def test_weather_replay_presets(self, tmp_path: Path, weather: str) -> None:
+        clean_dir = self._create_clean_episode(tmp_path)
+        rig_cfg = load_rig_config(Path(__file__).resolve().parents[1] / "configs" / "carla_rig.yaml")
+        deg_cfg = load_degradation_config(Path(__file__).resolve().parents[1] / "configs" / "degradation.yaml")
+
+        world = _MockWorld()
+        tm = _MockTM()
+        client = _MockClient(world, tm)
+        engine = CounterfactualDegradationEngine(
+            deg_cfg, rig_cfg, client_factory=lambda h, p: client
+        )
+
+        out_dir = engine.replay_with_weather(
+            clean_dir,
+            weather,  # type: ignore[arg-type]
+            output_root=tmp_path / "degraded",
+            load_configured_map=False,
+        )
+        assert len(world.weather_history) == 1
+        assert any(call[0] == "replay" for call in client.recorder_calls)
+        manifest = json.loads((out_dir / "degradation_manifest.json").read_text(encoding="utf-8"))
+        assert manifest["weather_preset"] == weather
+        assert manifest["camera_status"]["CAM01"] == "ok"
+
+    def test_single_camera_dropout_sets_missing_and_black_frames(self, tmp_path: Path) -> None:
+        clean_dir = self._create_clean_episode(tmp_path)
+        deg_cfg = load_degradation_config(Path(__file__).resolve().parents[1] / "configs" / "degradation.yaml")
+        engine = CounterfactualDegradationEngine(deg_cfg)
+
+        out_dir = engine.apply_sensor_corruption(
+            clean_dir,
+            "single_camera_dropout",
+            output_root=tmp_path / "degraded",
+            target_camera="CAM02",
+        )
+        manifest = json.loads((out_dir / "degradation_manifest.json").read_text(encoding="utf-8"))
+        assert manifest["camera_status"]["CAM02"] == "missing"
+        assert manifest["camera_status"]["CAM01"] == "ok"
+
+        cam02_pngs = sorted((out_dir / "CAM02").glob("*.png"))
+        assert len(cam02_pngs) == 10
+        with Image.open(cam02_pngs[0]) as im:
+            assert np.all(np.asarray(im) == 0)
+
+        cam01_pngs = sorted((out_dir / "CAM01").glob("*.png"))
+        with Image.open(cam01_pngs[0]) as im:
+            assert np.any(np.asarray(im) > 0)
+
+    @pytest.mark.parametrize(
+        "corruption",
+        ["gaussian_noise", "motion_blur", "frame_drop_10pct", "frame_drop_30pct"],
+    )
+    def test_other_sensor_corruptions(self, tmp_path: Path, corruption: str) -> None:
+        assert corruption in SENSOR_CORRUPTIONS
+        clean_dir = self._create_clean_episode(tmp_path)
+        deg_cfg = load_degradation_config(Path(__file__).resolve().parents[1] / "configs" / "degradation.yaml")
+        engine = CounterfactualDegradationEngine(deg_cfg)
+
+        out_dir = engine.apply_sensor_corruption(
+            clean_dir,
+            corruption,  # type: ignore[arg-type]
+            output_root=tmp_path / "degraded",
+            seed=123,
+        )
+        manifest = json.loads((out_dir / "degradation_manifest.json").read_text(encoding="utf-8"))
+        assert manifest["corruption"] == corruption
+        assert manifest["camera_status"]["CAM01"] == "degraded"
+        assert (out_dir / "gt_boxes.json").exists()
+        assert (out_dir / "gt_events.json").exists()

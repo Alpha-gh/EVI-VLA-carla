@@ -1,0 +1,69 @@
+# Counterfactual Degradation Configuration for EVI-VLA
+output_root: "datasets/carla_degraded"
+default_seed: 42
+
+weather_presets:
+  clear_noon:
+    cloudiness: 10.0
+    precipitation: 0.0
+    precipitation_deposits: 0.0
+    wind_intensity: 10.0
+    sun_azimuth_angle: 180.0
+    sun_altitude_angle: 75.0
+    fog_density: 0.0
+    fog_distance: 100.0
+    fog_falloff: 0.2
+    wetness: 0.0
+  night:
+    cloudiness: 20.0
+    precipitation: 0.0
+    precipitation_deposits: 0.0
+    wind_intensity: 5.0
+    sun_azimuth_angle: 0.0
+    sun_altitude_angle: -30.0
+    fog_density: 5.0
+    fog_distance: 50.0
+    fog_falloff: 0.5
+    wetness: 0.0
+  heavy_rain:
+    cloudiness: 90.0
+    precipitation: 90.0
+    precipitation_deposits: 80.0
+    wind_intensity: 70.0
+    sun_azimuth_angle: 120.0
+    sun_altitude_angle: 35.0
+    fog_density: 25.0
+    fog_distance: 25.0
+    fog_falloff: 1.0
+    wetness: 90.0
+  dense_fog:
+    cloudiness: 60.0
+    precipitation: 0.0
+    precipitation_deposits: 0.0
+    wind_intensity: 15.0
+    sun_azimuth_angle: 140.0
+    sun_altitude_angle: 40.0
+    fog_density: 85.0
+    fog_distance: 8.0
+    fog_falloff: 1.5
+    wetness: 10.0
+
+sensor_corruptions:
+  gaussian_noise:
+    sigma: 25.0
+    blur_estimate: 0.20
+  motion_blur:
+    kernel_size: 15
+    angle_deg: 0.0
+    blur_estimate: 0.65
+  frame_drop_10pct:
+    drop_prob: 0.10
+    mode: "black"
+    blur_estimate: 0.10
+  frame_drop_30pct:
+    drop_prob: 0.30
+    mode: "black"
+    blur_estimate: 0.15
+  single_camera_dropout:
+    target_camera: "CAM02"
+    blur_estimate: 0.0

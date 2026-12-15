@@ -1,0 +1,41 @@
+"""Shared evidence data contracts and serialization helpers for EVI-VLA."""
+
+from .schema import (
+    ActionDecision,
+    ActionGateDecisionType,
+    DetectedObject,
+    EvidenceRecord,
+    FusedBelief,
+    GateStatusType,
+    QualityMetrics,
+    RiskLevelType,
+    SensorStatusType,
+    StanceType,
+    deserialize_evidence,
+    load_evidence_jsonl,
+    save_evidence_jsonl,
+    serialize_evidence,
+    serialize_evidence_batch,
+    validate_batch,
+    validate_evidence_batch,
+)
+
+__all__ = [
+    "ActionDecision",
+    "ActionGateDecisionType",
+    "DetectedObject",
+    "EvidenceRecord",
+    "FusedBelief",
+    "GateStatusType",
+    "QualityMetrics",
+    "RiskLevelType",
+    "SensorStatusType",
+    "StanceType",
+    "deserialize_evidence",
+    "load_evidence_jsonl",
+    "save_evidence_jsonl",
+    "serialize_evidence",
+    "serialize_evidence_batch",
+    "validate_batch",
+    "validate_evidence_batch",
+]

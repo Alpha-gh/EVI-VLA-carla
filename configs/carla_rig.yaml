@@ -1,0 +1,42 @@
+# CARLA 1.0 (Unreal Engine 5.8) 4-Camera Fixed Junction CCTV Rig Configuration
+connection:
+  host: "localhost"
+  port: 2000
+  timeout_seconds: 20.0
+  traffic_manager_port: 8000
+
+world:
+  map_name: "Town10HD_Opt"
+  synchronous_mode: true
+  fps: 10
+  fixed_delta_seconds: 0.1
+
+projection:
+  max_distance_m: 60.0
+  min_bbox_area_px: 16.0
+  occlusion_threshold: 0.50
+
+output:
+  root_dir: "datasets/carla_raw"
+
+camera_defaults:
+  blueprint: "sensor.camera.rgb"
+  image_width: 1280
+  image_height: 720
+  fov: 90.0
+  sensor_tick: 0.1
+
+# 4-corner pole-mounted intersection rig around Town10HD_Opt central 4-way junction (-45.0, 20.0)
+cameras:
+  - camera_id: "CAM01"
+    location: {x: -61.0, y: 36.0, z: 7.0}
+    rotation: {pitch: -28.0, yaw: -45.0, roll: 0.0}
+  - camera_id: "CAM02"
+    location: {x: -29.0, y: 36.0, z: 7.0}
+    rotation: {pitch: -28.0, yaw: -135.0, roll: 0.0}
+  - camera_id: "CAM03"
+    location: {x: -29.0, y: 4.0, z: 7.0}
+    rotation: {pitch: -28.0, yaw: 135.0, roll: 0.0}
+  - camera_id: "CAM04"
+    location: {x: -61.0, y: 4.0, z: 7.0}
+    rotation: {pitch: -28.0, yaw: 45.0, roll: 0.0}
