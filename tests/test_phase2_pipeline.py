@@ -1,0 +1,368 @@
+"""Fast unit tests for Phase 2 (Tasks 5-7) using synthetic episodes and mocked VLM outputs."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from carla_sim.create_splits import (
+    create_zero_leakage_splits,
+    discover_episodes,
+    format_split_summary_table,
+)
+from carla_sim.generate_dataset import (
+    _is_clean_episode_complete,
+    build_scenario_plan,
+    load_dataset_gen_config,
+)
+from evidence.schema import QualityMetrics, load_evidence_jsonl
+from experiments.run_baseline_b3 import aggregate_majority_vote, evaluate_baseline_b3
+from training.train_action_gate import train_multiseed_gate
+from training.train_vlm_qlora import CarlaEvidenceDataset, load_qlora_config
+from training.tune_action_gate_optuna import (
+    generate_synthetic_gate_samples,
+    run_optuna_study,
+)
+from vlm_agents.qwen_agent import (
+    Qwen3VLAgent,
+    compute_clip_quality,
+    parse_vlm_json_response,
+    sample_uniform_frames,
+)
+
+
+def _write_synthetic_png(path: Path, *, sharp: bool = True, black: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if black:
+        arr = np.zeros((64, 64, 3), dtype=np.uint8)
+    elif sharp:
+        arr = np.full((64, 64, 3), 130, dtype=np.uint8)
+        arr[8:56, 8:56] = 220
+        arr[20:44, 20:44] = 55
+        arr[::4, :] = 200
+        arr[:, ::4] = 75
+    else:
+        arr = np.full((64, 64, 3), 120, dtype=np.uint8)
+    Image.fromarray(arr).save(path)
+
+
+def _create_synthetic_episode(
+    root: Path,
+    episode_id: str,
+    scenario_type: str,
+    label: int,
+    *,
+    is_degraded: bool = False,
+    base_id: str | None = None,
+    degradation: str = "night",
+    drop_cam02: bool = False,
+) -> Path:
+    ep_dir = root / episode_id
+    ep_dir.mkdir(parents=True, exist_ok=True)
+    base = base_id or episode_id
+
+    (ep_dir / "metadata.json").write_text(
+        json.dumps(
+            {
+                "scenario_id": episode_id,
+                "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+                "start_timestamp": 0.0,
+                "end_timestamp": 8.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (ep_dir / "scenario_manifest.json").write_text(
+        json.dumps(
+            {
+                "scenario_id": base,
+                "scenario_type": scenario_type,
+                "label": label,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (ep_dir / "gt_boxes.json").write_text(
+        json.dumps(
+            [
+                {
+                    "step": 0,
+                    "frame": 1,
+                    "timestamp": 0.0,
+                    "cameras": {
+                        "CAM01": [{"track_id": 1, "class": "car", "bbox": [10, 10, 50, 50], "visibility": "visible"}],
+                        "CAM02": [],
+                        "CAM03": [{"track_id": 1, "class": "car", "bbox": [20, 20, 60, 60], "visibility": "visible"}],
+                        "CAM04": [{"track_id": 1, "class": "car", "bbox": [15, 15, 55, 55], "visibility": "occluded"}],
+                    },
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    if is_degraded:
+        (ep_dir / "degradation_manifest.json").write_text(
+            json.dumps(
+                {
+                    "scenario_id": base,
+                    "weather_preset": degradation,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    for cam_id in ["CAM01", "CAM02", "CAM03", "CAM04"]:
+        for f_idx in range(10):
+            is_black = drop_cam02 and cam_id == "CAM02"
+            _write_synthetic_png(ep_dir / cam_id / f"{f_idx:06d}.png", sharp=not is_black, black=is_black)
+    return ep_dir
+
+
+class TestDatasetGenAndZeroLeakageSplits:
+    """Task 5 tests: batch planning, resume markers, and zero-leakage 70/15/15 splits."""
+
+    def test_dataset_gen_plan_and_resume_check(self, tmp_path: Path) -> None:
+        cfg_path = Path(__file__).resolve().parents[1] / "configs" / "dataset_gen.yaml"
+        cfg = load_dataset_gen_config(cfg_path)
+        plan = build_scenario_plan(cfg, max_per_scenario=2)
+        assert len(plan) == 16  # 8 scenario types * 2
+
+        ep_dir = _create_synthetic_episode(tmp_path, "rear_end_collision_0000", "rear_end_collision", 1)
+        assert _is_clean_episode_complete(ep_dir) is True
+
+    def test_zero_leakage_invariant_keeps_twins_together(self, tmp_path: Path) -> None:
+        raw_root = tmp_path / "carla_raw"
+        deg_root = tmp_path / "carla_degraded"
+
+        # 5 positive base scenarios + 5 hard-negative base scenarios, each with 2 degraded twins
+        for i in range(5):
+            base_pos = f"rear_end_{i:04d}"
+            _create_synthetic_episode(raw_root, base_pos, "rear_end_collision", 1)
+            _create_synthetic_episode(
+                deg_root, f"{base_pos}__night", "rear_end_collision", 1, is_degraded=True, base_id=base_pos, degradation="night"
+            )
+            _create_synthetic_episode(
+                deg_root, f"{base_pos}__heavy_rain", "rear_end_collision", 1, is_degraded=True, base_id=base_pos, degradation="heavy_rain"
+            )
+
+            base_neg = f"near_miss_{i:04d}"
+            _create_synthetic_episode(raw_root, base_neg, "near_miss", 0)
+            _create_synthetic_episode(
+                deg_root, f"{base_neg}__night", "near_miss", 0, is_degraded=True, base_id=base_neg, degradation="night"
+            )
+
+        episodes = discover_episodes(raw_root, deg_root)
+        assert len(episodes) == 25
+
+        splits_dir = tmp_path / "splits"
+        summary = create_zero_leakage_splits(episodes, output_dir=splits_dir, seed=42)
+        table = format_split_summary_table(summary)
+        assert "train" in table and "val" in table and "test" in table
+
+        train_eps = json.loads((splits_dir / "train.json").read_text(encoding="utf-8"))
+        val_eps = json.loads((splits_dir / "val.json").read_text(encoding="utf-8"))
+        test_eps = json.loads((splits_dir / "test.json").read_text(encoding="utf-8"))
+
+        train_bases = {e["base_scenario_id"] for e in train_eps}
+        val_bases = {e["base_scenario_id"] for e in val_eps}
+        test_bases = {e["base_scenario_id"] for e in test_eps}
+
+        # Zero-leakage invariant across clean + degraded twins
+        assert train_bases.isdisjoint(val_bases)
+        assert train_bases.isdisjoint(test_bases)
+        assert val_bases.isdisjoint(test_bases)
+        assert len(train_eps) + len(val_eps) + len(test_eps) == 25
+
+
+class TestQwenAgentAndBaselineB3:
+    """Task 6 tests: visual quality, JSON parsing fallback, and majority-vote B3."""
+
+    def test_clip_quality_and_sampling(self, tmp_path: Path) -> None:
+        cam_sharp = tmp_path / "CAM01"
+        for i in range(12):
+            _write_synthetic_png(cam_sharp / f"{i:06d}.png", sharp=True)
+        sampled = sample_uniform_frames(cam_sharp, num_frames=8)
+        assert len(sampled) == 8
+        q_ok, status_ok = compute_clip_quality(sampled)
+        assert status_ok == "ok"
+        assert q_ok.blur < 0.25
+
+        cam_black = tmp_path / "CAM02"
+        for i in range(8):
+            _write_synthetic_png(cam_black / f"{i:06d}.png", black=True)
+        q_miss, status_miss = compute_clip_quality(sample_uniform_frames(cam_black, 8))
+        assert status_miss == "missing"
+        assert q_miss.blur == 1.0
+
+    def test_vlm_json_parser_and_malformed_fallback(self) -> None:
+        q = QualityMetrics(blur=0.1, occlusion=0.05)
+        fenced = (
+            "Here is the output:\n```json\n"
+            '{"observation": "sedan rear-ends van", "stance": "supports", "confidence": 0.87, '
+            '"objects": [{"track_id": 4, "class": "car", "bbox": [10, 20, 100, 120]}]}'
+            "\n```"
+        )
+        rec = parse_vlm_json_response(
+            fenced,
+            incident_id="ep_01",
+            camera_id="CAM01",
+            t_start=0.0,
+            t_end=8.0,
+            incident_type="rear_end_collision",
+            quality=q,
+            sensor_status="ok",
+        )
+        assert rec.stance == "supports"
+        assert rec.confidence == pytest.approx(0.87)
+        assert rec.objects[0].object_class == "car"
+
+        bad = parse_vlm_json_response(
+            "Sorry, I cannot output JSON right now {broken",
+            incident_id="ep_01",
+            camera_id="CAM02",
+            t_start=0.0,
+            t_end=8.0,
+            incident_type="rear_end_collision",
+            quality=q,
+            sensor_status="ok",
+        )
+        assert bad.stance == "not_visible"
+        assert bad.confidence == 0.0
+        assert "MALFORMED_VLM_OUTPUT" in bad.observation
+
+    def test_baseline_b3_majority_vote_ignores_not_visible(self, tmp_path: Path) -> None:
+        raw_root = tmp_path / "raw"
+        ep_pos = _create_synthetic_episode(raw_root, "pos_01", "rear_end_collision", 1, drop_cam02=True)
+        ep_neg = _create_synthetic_episode(raw_root, "neg_01", "normal_traffic", 0)
+
+        split_episodes = [
+            {
+                "episode_id": "pos_01",
+                "base_scenario_id": "pos_01",
+                "episode_dir": str(ep_pos),
+                "scenario_type": "rear_end_collision",
+                "label": 1,
+                "is_degraded": False,
+                "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+            },
+            {
+                "episode_id": "neg_01",
+                "base_scenario_id": "neg_01",
+                "episode_dir": str(ep_neg),
+                "scenario_type": "normal_traffic",
+                "label": 0,
+                "is_degraded": False,
+                "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+            },
+        ]
+
+        def mock_vlm(frames: list[Path], prompt: str) -> str:
+            if "pos_01" in str(frames[0]):
+                if "CAM04" in prompt:
+                    return json.dumps({"observation": "occluded by truck", "stance": "not_visible", "confidence": 0.2, "objects": []})
+                return json.dumps({"observation": "collision visible", "stance": "supports", "confidence": 0.9, "objects": []})
+            return json.dumps({"observation": "smooth traffic", "stance": "contradicts", "confidence": 0.85, "objects": []})
+
+        agent = Qwen3VLAgent(inference_fn=mock_vlm)
+        report = evaluate_baseline_b3(
+            split_episodes,
+            agent,
+            evidence_out=tmp_path / "b3_evidence.jsonl",
+            metrics_out=tmp_path / "b3_metrics.json",
+            plots_dir=tmp_path / "plots",
+        )
+        assert report["num_evidence_records"] == 8
+        assert report["macro_f1"] == pytest.approx(1.0)
+        assert report["coverage"] == pytest.approx(1.0)
+        assert report["unsafe_action_rate"] == pytest.approx(0.0)
+        assert (tmp_path / "b3_evidence.jsonl").is_file()
+        assert (tmp_path / "plots" / "b3_risk_coverage.png").is_file()
+        loaded = load_evidence_jsonl(tmp_path / "b3_evidence.jsonl")
+        # CAM02 on pos_01 was black -> missing/not_visible without calling VLM
+        cam02_pos = [r for r in loaded if r.incident_id == "pos_01" and r.camera_id == "CAM02"][0]
+        assert cam02_pos.sensor_status == "missing"
+        assert cam02_pos.stance == "not_visible"
+
+        # Pure not_visible tie check in aggregate_majority_vote
+        nv_agg = aggregate_majority_vote([cam02_pos])
+        assert nv_agg["accepted"] is False
+        assert nv_agg["action"] == "abstain"
+
+
+class TestTrainingAndOptunaGate:
+    """Task 7 tests: QLoRA dataset contract, 3-trial Optuna dry-run, and multi-seed gate."""
+
+    def test_qlora_config_and_dataset_contract(self, tmp_path: Path) -> None:
+        qlora_cfg = load_qlora_config(Path(__file__).resolve().parents[1] / "configs" / "vlm_qlora.yaml")
+        assert qlora_cfg.lora_r == 16
+        assert qlora_cfg.lora_alpha == 32
+
+        ep_dir = _create_synthetic_episode(tmp_path, "ep_train_01", "rear_end_collision", 1, drop_cam02=True)
+        split_file = tmp_path / "train.json"
+        split_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "episode_id": "ep_train_01",
+                        "episode_dir": str(ep_dir),
+                        "scenario_type": "rear_end_collision",
+                        "label": 1,
+                        "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        ds = CarlaEvidenceDataset(split_file, num_frames=8)
+        assert len(ds) == 4
+        cam01_target = json.loads(ds[0]["target_json"])
+        cam02_target = json.loads(ds[1]["target_json"])
+        cam04_target = json.loads(ds[3]["target_json"])
+        assert cam01_target["stance"] == "supports"
+        assert cam02_target["stance"] == "not_visible"
+        assert cam02_target["sensor_status"] == "missing"
+        assert cam04_target["stance"] == "not_visible"
+
+    def test_optuna_three_trial_dry_run_and_multiseed_eval(self, tmp_path: Path) -> None:
+        policy_cfg = Path(__file__).resolve().parents[1] / "configs" / "action_policy.yaml"
+        train_samples = generate_synthetic_gate_samples(48, seed=42, policy_config_path=policy_cfg)
+        val_samples = generate_synthetic_gate_samples(24, seed=43, policy_config_path=policy_cfg)
+        test_samples = generate_synthetic_gate_samples(24, seed=44, policy_config_path=policy_cfg)
+
+        db_path = tmp_path / "optuna_test.db"
+        best_out = tmp_path / "best_gate_params.json"
+        study_res = run_optuna_study(
+            train_samples,
+            val_samples,
+            n_trials=3,
+            epochs=6,
+            target_max_uar=0.05,
+            storage_url=f"sqlite:///{db_path.as_posix()}",
+            study_name="test_gate_study",
+            best_params_out=best_out,
+            seed=42,
+        )
+        assert study_res["n_trials"] == 3
+        assert best_out.is_file()
+        assert db_path.is_file()
+
+        report = train_multiseed_gate(
+            train_samples,
+            val_samples,
+            best_params=study_res["best_params"],
+            seeds=(42, 43),
+            epochs=6,
+            checkpoint_dir=tmp_path / "ckpts",
+            test_samples=test_samples,
+            eval_test=True,
+            results_out=tmp_path / "gate_results.json",
+        )
+        assert "val_summary_mean_std" in report
+        assert "test_summary_mean_std" in report
+        assert "unsafe_action_rate" in report["test_summary_mean_std"]
+        assert (tmp_path / "ckpts" / "gate_seed_42.pt").is_file()
+        assert (tmp_path / "ckpts" / "gate_seed_43.pt").is_file()

@@ -1,0 +1,45 @@
+# Batch Dataset Generation & Zero-Leakage Split Configuration for EVI-VLA
+raw_root: "datasets/carla_raw"
+degraded_root: "datasets/carla_degraded"
+splits_dir: "datasets/splits"
+seed: 42
+duration_seconds: 8.0
+
+# Fraction of clean episodes to pair with counterfactual degradations
+degraded_fraction: 0.50
+
+weather_degradations:
+  - "clear_noon"
+  - "night"
+  - "heavy_rain"
+  - "dense_fog"
+
+sensor_degradations:
+  - "motion_blur"
+  - "frame_drop_30pct"
+  - "single_camera_dropout"
+
+scenario_counts:
+  rear_end_collision: 10
+  side_impact_collision: 10
+  pedestrian_hit: 10
+  stalled_vehicle: 8
+  occluded_crash: 10
+  near_miss: 10
+  sudden_braking_no_crash: 10
+  normal_traffic: 12
+
+split_ratios:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+
+randomization:
+  speed_scale_range: [0.85, 1.15]
+  vehicle_colors:
+    - "220,220,220"
+    - "30,30,35"
+    - "180,30,30"
+    - "30,70,160"
+    - "200,170,40"
+    - "50,110,70"

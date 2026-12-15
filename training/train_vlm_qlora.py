@@ -1,0 +1,334 @@
+"""4-bit QLoRA fine-tuning script for Qwen3-VL-8B-Instruct on CARLA splits."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import torch
+import yaml
+from PIL import Image
+from torch.utils.data import Dataset
+
+from evidence.schema import EvidenceRecord
+from vlm_agents.qwen_agent import compute_clip_quality, sample_uniform_frames
+
+LOGGER = logging.getLogger("evi_vla.train_vlm_qlora")
+
+
+@dataclass(frozen=True)
+class QLoRAConfig:
+    """Configuration parsed from `configs/vlm_qlora.yaml`."""
+
+    model_name: str = "Qwen/Qwen3-VL-8B-Instruct"
+    train_split: str = "datasets/splits/train.json"
+    val_split: str = "datasets/splits/val.json"
+    output_dir: str = "checkpoints/qwen3_vl_qlora"
+    log_dir: str = "logs/vlm_qlora"
+    num_frames_per_clip: int = 8
+    lora_r: int = 16
+    lora_alpha: int = 32
+    lora_dropout: float = 0.05
+    target_modules: tuple[str, ...] = (
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj",
+    )
+    learning_rate: float = 1e-4
+    weight_decay: float = 0.01
+    bf16: bool = True
+    gradient_checkpointing: bool = True
+    gradient_accumulation_steps: int = 8
+    num_train_epochs: int = 3
+    seed: int = 42
+
+
+def load_qlora_config(config_path: str | Path = "configs/vlm_qlora.yaml") -> QLoRAConfig:
+    """Load QLoRA training settings from YAML."""
+    raw = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
+    lora = raw.get("lora", {})
+    tr = raw.get("training", {})
+    return QLoRAConfig(
+        model_name=str(raw.get("model_name", "Qwen/Qwen3-VL-8B-Instruct")),
+        train_split=str(raw.get("train_split", "datasets/splits/train.json")),
+        val_split=str(raw.get("val_split", "datasets/splits/val.json")),
+        output_dir=str(raw.get("output_dir", "checkpoints/qwen3_vl_qlora")),
+        log_dir=str(raw.get("log_dir", "logs/vlm_qlora")),
+        num_frames_per_clip=int(raw.get("num_frames_per_clip", 8)),
+        lora_r=int(lora.get("r", 16)),
+        lora_alpha=int(lora.get("lora_alpha", 32)),
+        lora_dropout=float(lora.get("lora_dropout", 0.05)),
+        target_modules=tuple(lora.get("target_modules", QLoRAConfig.target_modules)),
+        learning_rate=float(tr.get("learning_rate", 1e-4)),
+        weight_decay=float(tr.get("weight_decay", 0.01)),
+        bf16=bool(tr.get("bf16", True)),
+        gradient_checkpointing=bool(tr.get("gradient_checkpointing", True)),
+        gradient_accumulation_steps=int(tr.get("gradient_accumulation_steps", 8)),
+        num_train_epochs=int(tr.get("num_train_epochs", 3)),
+        seed=int(tr.get("seed", 42)),
+    )
+
+
+class CarlaEvidenceDataset(Dataset[dict[str, Any]]):
+    """Per-camera training/validation dataset pairing 8-frame clips with EvidenceRecord JSON."""
+
+    def __init__(self, split_path: str | Path, *, num_frames: int = 8, model_name: str = "qwen3-vl-8b") -> None:
+        self.num_frames = num_frames
+        self.model_name = model_name
+        episodes = json.loads(Path(split_path).read_text(encoding="utf-8"))
+        self.samples: list[dict[str, Any]] = []
+
+        for ep in episodes:
+            ep_dir = Path(ep["episode_dir"])
+            for cam_id in ep.get("camera_ids", ["CAM01", "CAM02", "CAM03", "CAM04"]):
+                self.samples.append(
+                    {
+                        "episode_id": str(ep["episode_id"]),
+                        "episode_dir": ep_dir,
+                        "camera_id": str(cam_id),
+                        "scenario_type": str(ep["scenario_type"]),
+                        "label": int(ep["label"]),
+                    }
+                )
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    def __getitem__(self, index: int) -> dict[str, Any]:
+        item = self.samples[index]
+        ep_dir: Path = item["episode_dir"]
+        cam_id: str = item["camera_id"]
+        frames = sample_uniform_frames(ep_dir / cam_id, num_frames=self.num_frames)
+        quality, sensor_status = compute_clip_quality(frames)
+
+        gt_boxes_path = ep_dir / "gt_boxes.json"
+        visible_objs: list[dict[str, Any]] = []
+        if gt_boxes_path.is_file():
+            gt_frames = json.loads(gt_boxes_path.read_text(encoding="utf-8"))
+            if gt_frames:
+                mid = gt_frames[len(gt_frames) // 2]
+                for box in mid.get("cameras", {}).get(cam_id, []):
+                    if box.get("visibility", "visible") == "visible":
+                        visible_objs.append(
+                            {
+                                "track_id": int(box["track_id"]),
+                                "class": str(box["class"]),
+                                "bbox": [round(float(v), 1) for v in box["bbox"]],
+                            }
+                        )
+
+        if sensor_status == "missing" or not visible_objs:
+            stance = "not_visible"
+            conf = 0.0 if sensor_status == "missing" else 0.25
+            obs = f"{cam_id}: target actors occluded or sensor stream unavailable."
+        elif item["label"] == 1:
+            stance = "supports"
+            conf = 0.90 if sensor_status == "ok" else 0.72
+            obs = f"{cam_id}: observed {item['scenario_type']} in intersection."
+        else:
+            stance = "contradicts"
+            conf = 0.88 if sensor_status == "ok" else 0.70
+            obs = f"{cam_id}: observed safe traffic without {item['scenario_type']}."
+
+        record = EvidenceRecord.model_validate(
+            {
+                "incident_id": item["episode_id"],
+                "dataset": "carla",
+                "camera_id": cam_id,
+                "t_start": 0.0,
+                "t_end": 8.0,
+                "incident_type": item["scenario_type"],
+                "observation": obs,
+                "stance": stance,
+                "objects": visible_objs[:8],
+                "confidence": conf,
+                "quality": quality.to_dict(),
+                "sensor_status": sensor_status,
+                "model": self.model_name,
+            }
+        )
+        return {
+            "frames": frames,
+            "camera_id": cam_id,
+            "incident_type": item["scenario_type"],
+            "target_json": record.to_json(indent=None, by_alias=True),
+        }
+
+
+def _encode_sample(processor: Any, sample: dict[str, Any], max_length: int = 2048) -> dict[str, torch.Tensor]:
+    """Encode 8 frames + prompt + ground-truth JSON target for causal LM loss."""
+    images = [Image.open(p).convert("RGB") for p in sample["frames"]]
+    prompt = (
+        f"Analyze camera {sample['camera_id']} for '{sample['incident_type']}' "
+        "and output strict EvidenceRecord JSON."
+    )
+    user_msg = {
+        "role": "user",
+        "content": [*[{"type": "image", "image": im} for im in images], {"type": "text", "text": prompt}],
+    }
+    full_msgs = [user_msg, {"role": "assistant", "content": [{"type": "text", "text": sample["target_json"]}]}]
+
+    prompt_text = processor.apply_chat_template([user_msg], tokenize=False, add_generation_prompt=True)
+    full_text = processor.apply_chat_template(full_msgs, tokenize=False, add_generation_prompt=False)
+
+    prompt_ids = processor(text=[prompt_text], images=images, return_tensors="pt")["input_ids"]
+    encoded = processor(
+        text=[full_text],
+        images=images,
+        truncation=True,
+        max_length=max_length,
+        return_tensors="pt",
+    )
+    labels = encoded["input_ids"].clone()
+    prompt_len = min(prompt_ids.shape[1], labels.shape[1])
+    labels[:, :prompt_len] = -100
+    encoded["labels"] = labels
+    return encoded
+
+
+def train_qlora(cfg: QLoRAConfig) -> Path:
+    """Run 4-bit QLoRA fine-tuning strictly on `train_split` and validate on `val_split`."""
+    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from transformers import AutoProcessor, BitsAndBytesConfig
+
+    try:
+        from transformers import Qwen3VLForConditionalGeneration as VLMClass
+    except ImportError:  # pragma: no cover
+        from transformers import AutoModelForImageTextToText as VLMClass
+
+    torch.manual_seed(cfg.seed)
+    bnb_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.bfloat16 if cfg.bf16 else torch.float16,
+        bnb_4bit_use_double_quant=True,
+    )
+    processor = AutoProcessor.from_pretrained(cfg.model_name)
+    base_model = VLMClass.from_pretrained(
+        cfg.model_name,
+        quantization_config=bnb_config,
+        device_map="auto",
+        torch_dtype=torch.bfloat16 if cfg.bf16 else torch.float16,
+    )
+    base_model = prepare_model_for_kbit_training(base_model)
+    if cfg.gradient_checkpointing:
+        base_model.gradient_checkpointing_enable()
+
+    lora_cfg = LoraConfig(
+        r=cfg.lora_r,
+        lora_alpha=cfg.lora_alpha,
+        lora_dropout=cfg.lora_dropout,
+        bias="none",
+        task_type="CAUSAL_LM",
+        target_modules=list(cfg.target_modules),
+    )
+    model = get_peft_model(base_model, lora_cfg)
+    optimizer = torch.optim.AdamW(
+        [p for p in model.parameters() if p.requires_grad],
+        lr=cfg.learning_rate,
+        weight_decay=cfg.weight_decay,
+    )
+
+    train_ds = CarlaEvidenceDataset(cfg.train_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)
+    val_ds = CarlaEvidenceDataset(cfg.val_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)
+
+    log_dir = Path(cfg.log_dir)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = log_dir / "training_metrics.csv"
+
+    writer: Any = None
+    try:
+        from torch.utils.tensorboard import SummaryWriter
+
+        writer = SummaryWriter(log_dir=str(log_dir))
+    except Exception:
+        writer = None
+
+    amp_dtype = torch.bfloat16 if cfg.bf16 else torch.float16
+    device = next(model.parameters()).device
+    best_val_loss = float("inf")
+    out_dir = Path(cfg.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
+        csv_writer = csv.writer(csv_file)
+        csv_writer.writerow(["epoch", "train_loss", "val_loss"])
+
+        for epoch in range(1, cfg.num_train_epochs + 1):
+            model.train()
+            optimizer.zero_grad()
+            total_train = 0.0
+            n_train = 0
+
+            for step, sample in enumerate(train_ds, start=1):
+                if not sample["frames"]:
+                    continue
+                batch = _encode_sample(processor, sample)
+                batch = {k: v.to(device) for k, v in batch.items()}
+                with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=torch.cuda.is_available()):
+                    loss = model(**batch).loss / cfg.gradient_accumulation_steps
+                loss.backward()
+                total_train += float(loss.item()) * cfg.gradient_accumulation_steps
+                n_train += 1
+                if step % cfg.gradient_accumulation_steps == 0 or step == len(train_ds):
+                    optimizer.step()
+                    optimizer.zero_grad()
+
+            train_loss = total_train / max(1, n_train)
+
+            model.eval()
+            total_val = 0.0
+            n_val = 0
+            with torch.no_grad():
+                for sample in val_ds:
+                    if not sample["frames"]:
+                        continue
+                    batch = _encode_sample(processor, sample)
+                    batch = {k: v.to(device) for k, v in batch.items()}
+                    with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=torch.cuda.is_available()):
+                        v_loss = model(**batch).loss
+                    total_val += float(v_loss.item())
+                    n_val += 1
+            val_loss = total_val / max(1, n_val)
+
+            csv_writer.writerow([epoch, f"{train_loss:.6f}", f"{val_loss:.6f}"])
+            csv_file.flush()
+            if writer is not None:
+                writer.add_scalar("loss/train", train_loss, epoch)
+                writer.add_scalar("loss/val", val_loss, epoch)
+
+            LOGGER.info("Epoch %d/%d | train_loss=%.4f | val_loss=%.4f", epoch, cfg.num_train_epochs, train_loss, val_loss)
+            if val_loss <= best_val_loss:
+                best_val_loss = val_loss
+                model.save_pretrained(str(out_dir / "best_adapter"))
+                processor.save_pretrained(str(out_dir / "best_adapter"))
+
+    model.save_pretrained(str(out_dir / "final_adapter"))
+    if writer is not None:
+        writer.close()
+    return out_dir
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """CLI entrypoint for Qwen3-VL-8B QLoRA fine-tuning."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    parser = argparse.ArgumentParser(description="QLoRA fine-tuning for Qwen3-VL-8B-Instruct.")
+    parser.add_argument("--config", default="configs/vlm_qlora.yaml", help="Path to QLoRA YAML.")
+    args = parser.parse_args(argv)
+    cfg = load_qlora_config(args.config)
+    out = train_qlora(cfg)
+    print(f"Saved QLoRA adapters to: {out}")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()
