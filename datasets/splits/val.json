@@ -1,0 +1,977 @@
+[
+  {
+    "episode_id": "dryrun_001",
+    "base_scenario_id": "dryrun_001",
+    "episode_dir": "datasets\\carla_raw\\dryrun_001",
+    "scenario_type": "rear_end_collision",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "dryrun_001__single_camera_dropout",
+    "base_scenario_id": "dryrun_001",
+    "episode_dir": "datasets\\carla_degraded\\dryrun_001__single_camera_dropout",
+    "scenario_type": "rear_end_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "near_miss_0004",
+    "base_scenario_id": "near_miss_0004",
+    "episode_dir": "datasets\\carla_raw\\near_miss_0004",
+    "scenario_type": "near_miss",
+    "label": 0,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "near_miss_0009",
+    "base_scenario_id": "near_miss_0009",
+    "episode_dir": "datasets\\carla_raw\\near_miss_0009",
+    "scenario_type": "near_miss",
+    "label": 0,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_raw\\normal_traffic_0000",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000__clear_noon",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_degraded\\normal_traffic_0000__clear_noon",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "clear_noon",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000__dense_fog",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_degraded\\normal_traffic_0000__dense_fog",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "dense_fog",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000__frame_drop_30pct",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_degraded\\normal_traffic_0000__frame_drop_30pct",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "frame_drop_30pct",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000__heavy_rain",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_degraded\\normal_traffic_0000__heavy_rain",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "heavy_rain",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000__motion_blur",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_degraded\\normal_traffic_0000__motion_blur",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "motion_blur",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000__night",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_degraded\\normal_traffic_0000__night",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "night",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0000__single_camera_dropout",
+    "base_scenario_id": "normal_traffic_0000",
+    "episode_dir": "datasets\\carla_degraded\\normal_traffic_0000__single_camera_dropout",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "normal_traffic_0011",
+    "base_scenario_id": "normal_traffic_0011",
+    "episode_dir": "datasets\\carla_raw\\normal_traffic_0011",
+    "scenario_type": "normal_traffic",
+    "label": 0,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0003",
+    "base_scenario_id": "occluded_crash_0003",
+    "episode_dir": "datasets\\carla_raw\\occluded_crash_0003",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_raw\\occluded_crash_0007",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007__clear_noon",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_degraded\\occluded_crash_0007__clear_noon",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "clear_noon",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007__dense_fog",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_degraded\\occluded_crash_0007__dense_fog",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "dense_fog",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007__frame_drop_30pct",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_degraded\\occluded_crash_0007__frame_drop_30pct",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "frame_drop_30pct",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007__heavy_rain",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_degraded\\occluded_crash_0007__heavy_rain",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "heavy_rain",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007__motion_blur",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_degraded\\occluded_crash_0007__motion_blur",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "motion_blur",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007__night",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_degraded\\occluded_crash_0007__night",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "night",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "occluded_crash_0007__single_camera_dropout",
+    "base_scenario_id": "occluded_crash_0007",
+    "episode_dir": "datasets\\carla_degraded\\occluded_crash_0007__single_camera_dropout",
+    "scenario_type": "occluded_crash",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0001",
+    "base_scenario_id": "pedestrian_hit_0001",
+    "episode_dir": "datasets\\carla_raw\\pedestrian_hit_0001",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_raw\\pedestrian_hit_0002",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002__clear_noon",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_degraded\\pedestrian_hit_0002__clear_noon",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "clear_noon",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002__dense_fog",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_degraded\\pedestrian_hit_0002__dense_fog",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "dense_fog",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002__frame_drop_30pct",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_degraded\\pedestrian_hit_0002__frame_drop_30pct",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "frame_drop_30pct",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002__heavy_rain",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_degraded\\pedestrian_hit_0002__heavy_rain",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "heavy_rain",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002__motion_blur",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_degraded\\pedestrian_hit_0002__motion_blur",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "motion_blur",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002__night",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_degraded\\pedestrian_hit_0002__night",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "night",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "pedestrian_hit_0002__single_camera_dropout",
+    "base_scenario_id": "pedestrian_hit_0002",
+    "episode_dir": "datasets\\carla_degraded\\pedestrian_hit_0002__single_camera_dropout",
+    "scenario_type": "pedestrian_hit",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "rear_end_collision_0003",
+    "base_scenario_id": "rear_end_collision_0003",
+    "episode_dir": "datasets\\carla_raw\\rear_end_collision_0003",
+    "scenario_type": "rear_end_collision",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_raw\\side_impact_collision_0005",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005__clear_noon",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0005__clear_noon",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "clear_noon",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005__dense_fog",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0005__dense_fog",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "dense_fog",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005__frame_drop_30pct",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0005__frame_drop_30pct",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "frame_drop_30pct",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005__heavy_rain",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0005__heavy_rain",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "heavy_rain",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005__motion_blur",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0005__motion_blur",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "motion_blur",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005__night",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0005__night",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "night",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0005__single_camera_dropout",
+    "base_scenario_id": "side_impact_collision_0005",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0005__single_camera_dropout",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_raw\\side_impact_collision_0009",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009__clear_noon",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0009__clear_noon",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "clear_noon",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009__dense_fog",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0009__dense_fog",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "dense_fog",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009__frame_drop_30pct",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0009__frame_drop_30pct",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "frame_drop_30pct",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009__heavy_rain",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0009__heavy_rain",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "heavy_rain",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009__motion_blur",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0009__motion_blur",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "motion_blur",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009__night",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0009__night",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "night",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "side_impact_collision_0009__single_camera_dropout",
+    "base_scenario_id": "side_impact_collision_0009",
+    "episode_dir": "datasets\\carla_degraded\\side_impact_collision_0009__single_camera_dropout",
+    "scenario_type": "side_impact_collision",
+    "label": 1,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "stalled_vehicle_0000",
+    "base_scenario_id": "stalled_vehicle_0000",
+    "episode_dir": "datasets\\carla_raw\\stalled_vehicle_0000",
+    "scenario_type": "stalled_vehicle",
+    "label": 1,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_raw\\sudden_braking_no_crash_0008",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008__clear_noon",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0008__clear_noon",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "clear_noon",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008__dense_fog",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0008__dense_fog",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "dense_fog",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008__frame_drop_30pct",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0008__frame_drop_30pct",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "frame_drop_30pct",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008__heavy_rain",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0008__heavy_rain",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "heavy_rain",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008__motion_blur",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0008__motion_blur",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "motion_blur",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008__night",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0008__night",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "night",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0008__single_camera_dropout",
+    "base_scenario_id": "sudden_braking_no_crash_0008",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0008__single_camera_dropout",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_raw\\sudden_braking_no_crash_0009",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": false,
+    "degradation": "clean",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009__clear_noon",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0009__clear_noon",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "clear_noon",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009__dense_fog",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0009__dense_fog",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "dense_fog",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009__frame_drop_30pct",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0009__frame_drop_30pct",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "frame_drop_30pct",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009__heavy_rain",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0009__heavy_rain",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "heavy_rain",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009__motion_blur",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0009__motion_blur",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "motion_blur",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009__night",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0009__night",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "night",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  },
+  {
+    "episode_id": "sudden_braking_no_crash_0009__single_camera_dropout",
+    "base_scenario_id": "sudden_braking_no_crash_0009",
+    "episode_dir": "datasets\\carla_degraded\\sudden_braking_no_crash_0009__single_camera_dropout",
+    "scenario_type": "sudden_braking_no_crash",
+    "label": 0,
+    "is_degraded": true,
+    "degradation": "single_camera_dropout",
+    "camera_ids": [
+      "CAM01",
+      "CAM02",
+      "CAM03",
+      "CAM04"
+    ]
+  }
+]

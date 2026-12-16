@@ -1,0 +1,44 @@
+# Generated CARLA datasets & raw media (keep datasets/splits/ JSONs if small, ignore heavy folders)
+datasets/carla_raw/
+datasets/carla_degraded/
+*.png
+*.jpg
+*.jpeg
+*.mp4
+*.avi
+*.log
+
+# Model weights, checkpoints & Optuna databases
+checkpoints/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.onnx
+experiments/*.db
+experiments/*.sqlite*
+
+# Logs & temporary outputs
+logs/
+runs/
+wandb/
+results/*.jsonl
+results/*.png
+
+# Python environments & caches
+env1/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

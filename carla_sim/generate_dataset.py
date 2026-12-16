@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import gc
 import json
 import logging
 import random
@@ -160,6 +162,7 @@ def run_batch_generation(
     degraded_generated = 0
     degraded_skipped = 0
     started_at = time.monotonic()
+    map_loaded = False
 
     for idx, spec in enumerate(specs, start=1):
         clean_dir = raw_root / spec.scenario_id
@@ -168,46 +171,70 @@ def run_batch_generation(
             LOGGER.info("[%d/%d] Skipping existing clean episode %s", idx, len(specs), spec.scenario_id)
         else:
             LOGGER.info("[%d/%d] Recording clean episode %s (%s)", idx, len(specs), spec.scenario_id, spec.scenario_type)
-            generator.run_scenario(
-                spec,
-                output_root=raw_root,
-                load_configured_map=load_configured_map,
-            )
+            last_exc: Exception | None = None
+            for attempt in range(3):
+                attempt_spec = (
+                    spec
+                    if attempt == 0
+                    else dataclasses.replace(spec, seed=spec.seed + attempt)
+                )
+                try:
+                    generator.run_scenario(
+                        attempt_spec,
+                        output_root=raw_root,
+                        load_configured_map=(load_configured_map and not map_loaded),
+                    )
+                    map_loaded = True
+                    last_exc = None
+                    break
+                except RuntimeError as exc:
+                    last_exc = exc
+                    LOGGER.warning(
+                        "[%d/%d] Attempt %d/3 failed for %s: %s",
+                        idx,
+                        len(specs),
+                        attempt + 1,
+                        spec.scenario_id,
+                        exc,
+                    )
+            if last_exc is not None:
+                raise last_exc
             clean_generated += 1
 
-        if (idx - 1) not in degraded_indices:
-            continue
+        if (idx - 1) in degraded_indices:
+            if include_weather_replays:
+                for weather in dataset_cfg.weather_degradations:
+                    if weather not in WEATHER_PRESETS:
+                        continue
+                    twin_dir = degraded_root / f"{spec.scenario_id}__{weather}"
+                    if resume and _is_degraded_episode_complete(twin_dir):
+                        degraded_skipped += 1
+                        continue
+                    deg_engine.replay_with_weather(
+                        clean_dir,
+                        weather,  # type: ignore[arg-type]
+                        output_root=degraded_root,
+                        load_configured_map=(load_configured_map and not map_loaded),
+                    )
+                    map_loaded = True
+                    degraded_generated += 1
 
-        if include_weather_replays:
-            for weather in dataset_cfg.weather_degradations:
-                if weather not in WEATHER_PRESETS:
+            for corruption in dataset_cfg.sensor_degradations:
+                if corruption not in SENSOR_CORRUPTIONS:
                     continue
-                twin_dir = degraded_root / f"{spec.scenario_id}__{weather}"
+                twin_dir = degraded_root / f"{spec.scenario_id}__{corruption}"
                 if resume and _is_degraded_episode_complete(twin_dir):
                     degraded_skipped += 1
                     continue
-                deg_engine.replay_with_weather(
+                deg_engine.apply_sensor_corruption(
                     clean_dir,
-                    weather,  # type: ignore[arg-type]
+                    corruption,  # type: ignore[arg-type]
                     output_root=degraded_root,
-                    load_configured_map=load_configured_map,
+                    seed=spec.seed,
                 )
                 degraded_generated += 1
 
-        for corruption in dataset_cfg.sensor_degradations:
-            if corruption not in SENSOR_CORRUPTIONS:
-                continue
-            twin_dir = degraded_root / f"{spec.scenario_id}__{corruption}"
-            if resume and _is_degraded_episode_complete(twin_dir):
-                degraded_skipped += 1
-                continue
-            deg_engine.apply_sensor_corruption(
-                clean_dir,
-                corruption,  # type: ignore[arg-type]
-                output_root=degraded_root,
-                seed=spec.seed,
-            )
-            degraded_generated += 1
+        gc.collect()
 
     summary = {
         "total_clean_planned": len(specs),

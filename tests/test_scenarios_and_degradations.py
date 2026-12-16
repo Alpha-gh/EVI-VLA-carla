@@ -451,3 +451,50 @@ class TestBlueprintResolution:
             require_four_wheels=False,
         )
         assert walker.id == "walker.pedestrian.0015"
+
+
+class TestSafeSpawnAndCleanup:
+    """Verify `_safe_spawn_actor` retries on collision and `_cleanup_existing_actors`."""
+
+    def test_safe_spawn_actor_retries_on_none_and_raises_when_exhausted(self) -> None:
+        from carla_sim.scenario_generator import _cleanup_existing_actors, _safe_spawn_actor
+
+        class _RetryWorld:
+            def __init__(self, fail_attempts: int) -> None:
+                self.fail_attempts = fail_attempts
+                self.calls = 0
+                self.ticks = 0
+                self.stale = [
+                    _MockActor(1, "vehicle.tesla.model3", _Transform(_Vec3(0, 0, 0), _Rot(0, 0, 0))),
+                    _MockSensor(2, "sensor.camera.rgb", _Transform(_Vec3(0, 0, 7), _Rot(0, 0, 0))),
+                ]
+
+            def get_actors(self) -> list[Any]:
+                return self.stale
+
+            def tick(self) -> int:
+                self.ticks += 1
+                return self.ticks
+
+            def try_spawn_actor(self, bp: Any, transform: Any) -> Any:
+                self.calls += 1
+                if self.calls <= self.fail_attempts:
+                    return None
+                return _MockActor(99, bp.id, transform)
+
+        world = _RetryWorld(fail_attempts=2)
+        destroyed = _cleanup_existing_actors(world)
+        assert destroyed == 2
+        assert world.ticks == 1
+        assert all(a.destroyed for a in world.stale)
+
+        bp = _MockBP("vehicle.tesla.model3")
+        base_tf = {"location": {"x": -45.0, "y": 20.0, "z": 0.2}, "rotation": {"pitch": 0.0, "yaw": 0.0, "roll": 0.0}}
+        spawned = _safe_spawn_actor(world, bp, base_tf, carla_mod=None, max_retries=6)
+        assert spawned.id == 99
+        assert world.calls == 3
+
+        always_blocked = _RetryWorld(fail_attempts=10)
+        with pytest.raises(RuntimeError, match="Spawn failed because of collision"):
+            _safe_spawn_actor(always_blocked, bp, base_tf, carla_mod=None, max_retries=4)
+        assert always_blocked.calls == 4

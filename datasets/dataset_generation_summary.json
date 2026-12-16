@@ -1,0 +1,10 @@
+{
+  "total_clean_planned": 80,
+  "clean_generated": 72,
+  "clean_skipped": 8,
+  "degraded_generated": 259,
+  "degraded_skipped": 21,
+  "elapsed_seconds": 13774.63,
+  "raw_root": "datasets\\carla_raw",
+  "degraded_root": "datasets\\carla_degraded"
+}

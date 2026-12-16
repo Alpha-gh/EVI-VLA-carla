@@ -298,8 +298,26 @@ class TestTrainingAndOptunaGate:
 
     def test_qlora_config_and_dataset_contract(self, tmp_path: Path) -> None:
         qlora_cfg = load_qlora_config(Path(__file__).resolve().parents[1] / "configs" / "vlm_qlora.yaml")
+        assert qlora_cfg.model_name == "Qwen/Qwen3-VL-4B-Instruct"
+        assert qlora_cfg.num_frames_per_clip == 4
+        assert qlora_cfg.max_pixels == 200704
+        assert qlora_cfg.per_device_train_batch_size == 1
+        assert qlora_cfg.gradient_accumulation_steps == 8
+        assert qlora_cfg.gradient_checkpointing is True
         assert qlora_cfg.lora_r == 16
         assert qlora_cfg.lora_alpha == 32
+
+        agent = Qwen3VLAgent()
+        bnb_kw, load_kw = agent.build_quantization_and_load_kwargs()
+        assert bnb_kw["load_in_4bit"] is True
+        assert bnb_kw["bnb_4bit_quant_type"] == "nf4"
+        assert bnb_kw["bnb_4bit_use_double_quant"] is True
+        assert bnb_kw["llm_int8_enable_fp32_cpu_offload"] is True
+        assert load_kw["device_map"] == "auto"
+        assert load_kw["low_cpu_mem_usage"] is True
+        assert agent.min_pixels == 128 * 28 * 28
+        assert agent.max_pixels == 256 * 28 * 28
+        assert agent.max_memory == {0: "6.5GiB", "cpu": "14GiB"}
 
         ep_dir = _create_synthetic_episode(tmp_path, "ep_train_01", "rear_end_collision", 1, drop_cam02=True)
         split_file = tmp_path / "train.json"

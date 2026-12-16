@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+import torch
 
 from evaluation.metrics import (
     compute_brier_score,
@@ -115,6 +117,9 @@ def evaluate_baseline_b3(
             )
             ep_records.append(rec)
             all_records.append(rec)
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
         agg = aggregate_majority_vote(ep_records)
         agg["label"] = int(ep["label"])

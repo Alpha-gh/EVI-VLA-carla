@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import random
 import socket
 import subprocess
 import time
@@ -208,6 +210,143 @@ def _find_blueprint(
     )
 
 
+def _extract_tf_coords(transform: Any) -> tuple[float, float, float, float, float, float]:
+    """Extract (x, y, z, pitch, yaw, roll) from a CARLA Transform or dict."""
+    if isinstance(transform, dict):
+        loc = transform["location"]
+        rot = transform["rotation"]
+        return (
+            float(loc["x"]),
+            float(loc["y"]),
+            float(loc["z"]),
+            float(rot["pitch"]),
+            float(rot["yaw"]),
+            float(rot["roll"]),
+        )
+    return (
+        float(transform.location.x),
+        float(transform.location.y),
+        float(transform.location.z),
+        float(transform.rotation.pitch),
+        float(transform.rotation.yaw),
+        float(transform.rotation.roll),
+    )
+
+
+def _offset_transform(
+    base_transform: Any,
+    dx: float,
+    dy: float,
+    dz: float,
+    carla_mod: Any,
+) -> Any:
+    """Create a shifted Transform preserving orientation."""
+    x, y, z, pitch, yaw, roll = _extract_tf_coords(base_transform)
+    if carla_mod is None:
+        return {
+            "location": {"x": x + dx, "y": y + dy, "z": z + dz},
+            "rotation": {"pitch": pitch, "yaw": yaw, "roll": roll},
+        }
+    return carla_mod.Transform(
+        carla_mod.Location(x=x + dx, y=y + dy, z=z + dz),
+        carla_mod.Rotation(pitch=pitch, yaw=yaw, roll=roll),
+    )
+
+
+def _cleanup_existing_actors(world: Any) -> int:
+    """Destroy lingering vehicle, walker, and sensor actors and tick once to clear bounds."""
+    destroyed = 0
+    for actor in list(world.get_actors()):
+        type_id = str(getattr(actor, "type_id", "")).lower()
+        if not (
+            type_id.startswith("vehicle.")
+            or type_id.startswith("walker.")
+            or type_id.startswith("sensor.")
+        ):
+            continue
+        try:
+            if type_id.startswith("sensor.") and hasattr(actor, "stop"):
+                actor.stop()
+        except Exception:
+            pass
+        try:
+            if hasattr(actor, "destroy"):
+                actor.destroy()
+                destroyed += 1
+        except Exception:
+            pass
+    if destroyed > 0 and hasattr(world, "tick"):
+        try:
+            world.tick()
+        except Exception:
+            pass
+    return destroyed
+
+
+def _safe_spawn_actor(
+    world: Any,
+    bp: Any,
+    base_transform: Any,
+    carla_mod: Any = None,
+    *,
+    max_retries: int = 6,
+) -> Any:
+    """Spawn an actor with `try_spawn_actor`, jittering/snapping on collision."""
+    if not hasattr(world, "try_spawn_actor"):
+        return world.spawn_actor(bp, base_transform)
+
+    actor = world.try_spawn_actor(bp, base_transform)
+    if actor is not None:
+        return actor
+
+    rng = random.Random(hash(getattr(bp, "id", "bp")) & 0xFFFFFFFF)
+    x, y, z, _, yaw, _ = _extract_tf_coords(base_transform)
+    yaw_rad = math.radians(yaw)
+
+    candidate_transforms: list[Any] = []
+    # Try nearest drivable waypoint first when available
+    if hasattr(world, "get_map") and carla_mod is not None and hasattr(carla_mod, "Location"):
+        try:
+            world_map = world.get_map()
+            if hasattr(world_map, "get_waypoint"):
+                wp = world_map.get_waypoint(
+                    carla_mod.Location(x=x, y=y, z=z), project_to_road=True
+                )
+                if wp is not None:
+                    wp_tf = wp.transform
+                    candidate_transforms.append(
+                        _offset_transform(wp_tf, 0.0, 0.0, 0.35, carla_mod)
+                    )
+        except Exception:
+            pass
+
+    # Deterministic along-lane + lateral jitter offsets in [-1.5, +1.5]m with +0.3m z clearance
+    preset_offsets = [
+        (1.2 * math.cos(yaw_rad), 1.2 * math.sin(yaw_rad), 0.3),
+        (-1.2 * math.cos(yaw_rad), -1.2 * math.sin(yaw_rad), 0.3),
+        (0.8 * -math.sin(yaw_rad), 0.8 * math.cos(yaw_rad), 0.3),
+        (-0.8 * -math.sin(yaw_rad), -0.8 * math.cos(yaw_rad), 0.3),
+    ]
+    for dx, dy, dz in preset_offsets:
+        candidate_transforms.append(_offset_transform(base_transform, dx, dy, dz, carla_mod))
+
+    while len(candidate_transforms) < max(0, max_retries - 1):
+        dx = rng.uniform(-1.5, 1.5)
+        dy = rng.uniform(-1.5, 1.5)
+        candidate_transforms.append(_offset_transform(base_transform, dx, dy, 0.3, carla_mod))
+
+    for tf in candidate_transforms[: max(0, max_retries - 1)]:
+        actor = world.try_spawn_actor(bp, tf)
+        if actor is not None:
+            return actor
+
+    bp_id = getattr(bp, "id", str(bp))
+    raise RuntimeError(
+        f"Spawn failed because of collision at spawn position for {bp_id!r} "
+        f"after {max_retries} attempts near ({x:.2f}, {y:.2f}, {z:.2f})."
+    )
+
+
 class ScenarioGenerator:
     """Generates positive incidents and hard negatives inside the 4-camera junction."""
 
@@ -296,8 +435,8 @@ class ScenarioGenerator:
         fps = max(1, self.rig_config.fps)
 
         if spec.scenario_type == "rear_end_collision":
-            lead = world.spawn_actor(sedan_bp, _make_transform(cx - 4.0, cy - 2.0, cz, 0.0, self._carla))
-            follower = world.spawn_actor(van_bp, _make_transform(cx - 16.0, cy - 2.0, cz, 0.0, self._carla))
+            lead = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 4.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            follower = _safe_spawn_actor(world, van_bp, _make_transform(cx - 16.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
             actors.extend([lead, follower])
             vehicles.extend([lead, follower])
 
@@ -310,8 +449,8 @@ class ScenarioGenerator:
 
         elif spec.scenario_type == "side_impact_collision":
             # Cross-traffic vehicle runs red light into perpendicular vehicle
-            red_runner = world.spawn_actor(sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla))
-            cross_veh = world.spawn_actor(van_bp, _make_transform(cx + 2.0, cy - 20.0, cz, 90.0, self._carla))
+            red_runner = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            cross_veh = _safe_spawn_actor(world, van_bp, _make_transform(cx + 2.0, cy - 20.0, cz, 90.0, self._carla), self._carla)
             actors.extend([red_runner, cross_veh])
             vehicles.extend([red_runner, cross_veh])
 
@@ -320,8 +459,8 @@ class ScenarioGenerator:
                 cross_veh.apply_control(_make_vehicle_control(throttle=0.65, carla_mod=self._carla))
 
         elif spec.scenario_type == "pedestrian_hit":
-            oncoming = world.spawn_actor(sedan_bp, _make_transform(cx - 20.0, cy - 2.0, cz, 0.0, self._carla))
-            ped = world.spawn_actor(walker_bp, _make_transform(cx + 2.0, cy - 8.0, cz + 0.3, 90.0, self._carla))
+            oncoming = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 20.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            ped = _safe_spawn_actor(world, walker_bp, _make_transform(cx + 2.0, cy - 8.0, cz + 0.3, 90.0, self._carla), self._carla)
             actors.extend([oncoming, ped])
             vehicles.append(oncoming)
 
@@ -330,9 +469,9 @@ class ScenarioGenerator:
                 ped.apply_control(_make_walker_control(0.0, 1.0, speed=2.2, carla_mod=self._carla))
 
         elif spec.scenario_type == "stalled_vehicle":
-            stalled = world.spawn_actor(sedan_bp, _make_transform(cx + 1.0, cy - 2.0, cz, 0.0, self._carla))
-            queued_1 = world.spawn_actor(van_bp, _make_transform(cx - 12.0, cy - 2.0, cz, 0.0, self._carla))
-            queued_2 = world.spawn_actor(sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla))
+            stalled = _safe_spawn_actor(world, sedan_bp, _make_transform(cx + 1.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            queued_1 = _safe_spawn_actor(world, van_bp, _make_transform(cx - 12.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            queued_2 = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
             actors.extend([stalled, queued_1, queued_2])
             vehicles.extend([stalled, queued_1, queued_2])
 
@@ -347,9 +486,9 @@ class ScenarioGenerator:
 
         elif spec.scenario_type == "occluded_crash":
             # Large BoxTruck/CarlaCola parked between CAM01/CAM02 and the impact zone
-            occluder = world.spawn_actor(truck_bp, _make_transform(cx - 2.0, cy + 5.5, cz, 0.0, self._carla))
-            lead = world.spawn_actor(sedan_bp, _make_transform(cx + 2.0, cy - 2.0, cz, 0.0, self._carla))
-            follower = world.spawn_actor(sedan_bp, _make_transform(cx - 13.0, cy - 2.0, cz, 0.0, self._carla))
+            occluder = _safe_spawn_actor(world, truck_bp, _make_transform(cx - 2.0, cy + 5.5, cz, 0.0, self._carla), self._carla)
+            lead = _safe_spawn_actor(world, sedan_bp, _make_transform(cx + 2.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            follower = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 13.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
             actors.extend([occluder, lead, follower])
             vehicles.extend([occluder, lead, follower])
 
@@ -360,8 +499,8 @@ class ScenarioGenerator:
 
         elif spec.scenario_type == "near_miss":
             # High-speed approach followed by emergency braking + swerve, zero contact
-            ego = world.spawn_actor(sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla))
-            cross = world.spawn_actor(van_bp, _make_transform(cx + 2.0, cy - 12.0, cz, 90.0, self._carla))
+            ego = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            cross = _safe_spawn_actor(world, van_bp, _make_transform(cx + 2.0, cy - 12.0, cz, 90.0, self._carla), self._carla)
             actors.extend([ego, cross])
             vehicles.extend([ego, cross])
 
@@ -373,7 +512,7 @@ class ScenarioGenerator:
                 cross.apply_control(_make_vehicle_control(throttle=0.45, carla_mod=self._carla))
 
         elif spec.scenario_type == "sudden_braking_no_crash":
-            veh = world.spawn_actor(sedan_bp, _make_transform(cx - 20.0, cy - 2.0, cz, 0.0, self._carla))
+            veh = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 20.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
             actors.append(veh)
             vehicles.append(veh)
 
@@ -384,9 +523,9 @@ class ScenarioGenerator:
                     veh.apply_control(_make_vehicle_control(brake=1.0, carla_mod=self._carla))
 
         else:  # normal_traffic
-            v1 = world.spawn_actor(sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla))
-            v2 = world.spawn_actor(van_bp, _make_transform(cx + 22.0, cy + 2.0, cz, 180.0, self._carla))
-            v3 = world.spawn_actor(sedan_bp, _make_transform(cx + 2.0, cy - 22.0, cz, 90.0, self._carla))
+            v1 = _safe_spawn_actor(world, sedan_bp, _make_transform(cx - 22.0, cy - 2.0, cz, 0.0, self._carla), self._carla)
+            v2 = _safe_spawn_actor(world, van_bp, _make_transform(cx + 22.0, cy + 2.0, cz, 180.0, self._carla), self._carla)
+            v3 = _safe_spawn_actor(world, sedan_bp, _make_transform(cx + 2.0, cy - 22.0, cz, 90.0, self._carla), self._carla)
             actors.extend([v1, v2, v3])
             vehicles.extend([v1, v2, v3])
 
@@ -420,6 +559,7 @@ class ScenarioGenerator:
 
         try:
             world = rig.connect(load_configured_map=load_configured_map)
+            _cleanup_existing_actors(world)
             if hasattr(rig.client, "start_recorder"):
                 rig.client.start_recorder(str(recorder_path), True)
                 recorder_started = True

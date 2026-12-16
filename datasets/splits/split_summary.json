@@ -1,0 +1,62 @@
+{
+  "seed": 42,
+  "ratios": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "zero_leakage_verified": true,
+  "splits": {
+    "train": {
+      "num_episodes": 212,
+      "num_base_scenarios": 51,
+      "num_positives": 115,
+      "num_negatives": 97,
+      "num_degraded": 161,
+      "by_scenario_type": {
+        "near_miss": 27,
+        "normal_traffic": 50,
+        "occluded_crash": 34,
+        "pedestrian_hit": 27,
+        "rear_end_collision": 14,
+        "side_impact_collision": 20,
+        "stalled_vehicle": 20,
+        "sudden_braking_no_crash": 20
+      }
+    },
+    "val": {
+      "num_episodes": 65,
+      "num_base_scenarios": 15,
+      "num_positives": 38,
+      "num_negatives": 27,
+      "num_degraded": 50,
+      "by_scenario_type": {
+        "near_miss": 2,
+        "normal_traffic": 9,
+        "occluded_crash": 9,
+        "pedestrian_hit": 9,
+        "rear_end_collision": 3,
+        "side_impact_collision": 16,
+        "stalled_vehicle": 1,
+        "sudden_braking_no_crash": 16
+      }
+    },
+    "test": {
+      "num_episodes": 85,
+      "num_base_scenarios": 15,
+      "num_positives": 58,
+      "num_negatives": 27,
+      "num_degraded": 70,
+      "by_scenario_type": {
+        "near_miss": 2,
+        "normal_traffic": 16,
+        "occluded_crash": 16,
+        "pedestrian_hit": 16,
+        "rear_end_collision": 2,
+        "side_impact_collision": 16,
+        "stalled_vehicle": 8,
+        "sudden_braking_no_crash": 9
+      }
+    }
+  }
+}

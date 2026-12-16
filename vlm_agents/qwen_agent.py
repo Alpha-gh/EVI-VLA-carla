@@ -24,6 +24,9 @@ from evidence.schema import (
 )
 
 DEFAULT_MODEL_ID = "Qwen/Qwen3-VL-8B-Instruct"
+DEFAULT_MIN_PIXELS = 128 * 28 * 28
+DEFAULT_MAX_PIXELS = 256 * 28 * 28
+DEFAULT_MAX_MEMORY: dict[int | str, str] = {0: "6.5GiB", "cpu": "14GiB"}
 
 _SYSTEM_PROMPT = (
     "You are a roadside CCTV traffic incident verification agent analyzing ONE camera view.\n"
@@ -239,22 +242,48 @@ class Qwen3VLAgent:
         adapter_path: str | Path | None = None,
         num_frames: int = 8,
         max_new_tokens: int = 384,
+        min_pixels: int = DEFAULT_MIN_PIXELS,
+        max_pixels: int = DEFAULT_MAX_PIXELS,
+        max_memory: dict[int | str, str] | None = None,
         inference_fn: Callable[[list[Path], str], str] | None = None,
     ) -> None:
         self.model_id = model_id
         self.adapter_path = Path(adapter_path) if adapter_path else None
         self.num_frames = num_frames
         self.max_new_tokens = max_new_tokens
+        self.min_pixels = min_pixels
+        self.max_pixels = max_pixels
+        self.max_memory = dict(max_memory) if max_memory is not None else dict(DEFAULT_MAX_MEMORY)
         self._inference_fn = inference_fn
         self._model: Any = None
         self._processor: Any = None
 
+    def build_quantization_and_load_kwargs(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Build 4-bit NF4 + hybrid GPU/CPU offload kwargs for 8GB VRAM + 16GB RAM."""
+        import torch
+
+        bnb_kwargs: dict[str, Any] = {
+            "load_in_4bit": True,
+            "bnb_4bit_quant_type": "nf4",
+            "bnb_4bit_use_double_quant": True,
+            "bnb_4bit_compute_dtype": torch.bfloat16,
+            "llm_int8_enable_fp32_cpu_offload": True,
+        }
+        load_kwargs: dict[str, Any] = {
+            "device_map": "auto",
+            "max_memory": dict(self.max_memory)
+            if torch.cuda.is_available()
+            else {"cpu": self.max_memory.get("cpu", "14GiB")},
+            "low_cpu_mem_usage": True,
+            "torch_dtype": torch.bfloat16,
+        }
+        return bnb_kwargs, load_kwargs
+
     def load_model(self) -> None:
-        """Lazy-load 4-bit NF4 `Qwen/Qwen3-VL-8B-Instruct` (plus optional LoRA adapter)."""
+        """Lazy-load 4-bit NF4 Qwen3-VL with hybrid GPU+CPU offload (8GB VRAM safe)."""
         if self._model is not None or self._inference_fn is not None:
             return
 
-        import torch
         from transformers import AutoProcessor, BitsAndBytesConfig
 
         try:
@@ -262,18 +291,17 @@ class Qwen3VLAgent:
         except ImportError:  # pragma: no cover - fallback for transformers aliases
             from transformers import AutoModelForImageTextToText as VLMClass
 
-        bnb_config = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_compute_dtype=torch.bfloat16,
-            bnb_4bit_use_double_quant=True,
+        bnb_kwargs, load_kwargs = self.build_quantization_and_load_kwargs()
+        bnb_config = BitsAndBytesConfig(**bnb_kwargs)
+        self._processor = AutoProcessor.from_pretrained(
+            self.model_id,
+            min_pixels=self.min_pixels,
+            max_pixels=self.max_pixels,
         )
-        self._processor = AutoProcessor.from_pretrained(self.model_id)
         model = VLMClass.from_pretrained(
             self.model_id,
             quantization_config=bnb_config,
-            device_map="auto",
-            torch_dtype=torch.bfloat16,
+            **load_kwargs,
         )
         if self.adapter_path is not None:
             from peft import PeftModel
@@ -299,7 +327,10 @@ class Qwen3VLAgent:
         self.load_model()
         import torch
 
-        images = [Image.open(p).convert("RGB") for p in frame_paths]
+        images: list[Image.Image] = []
+        for p in frame_paths:
+            with Image.open(p) as im:
+                images.append(im.convert("RGB"))
         messages = [
             {
                 "role": "user",

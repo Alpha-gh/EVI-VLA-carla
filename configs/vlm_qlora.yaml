@@ -1,10 +1,13 @@
-# QLoRA Fine-Tuning Configuration for Qwen3-VL-8B-Instruct on RTX 5070
-model_name: "Qwen/Qwen3-VL-8B-Instruct"
+# QLoRA Fine-Tuning Configuration (8 GB VRAM Safe Defaults)
+# Use "Qwen/Qwen3-VL-8B-Instruct" on 16 GB+ cloud GPUs (e.g., Kaggle/Colab).
+model_name: "Qwen/Qwen3-VL-4B-Instruct"
 train_split: "datasets/splits/train.json"
 val_split: "datasets/splits/val.json"
 output_dir: "checkpoints/qwen3_vl_qlora"
 log_dir: "logs/vlm_qlora"
-num_frames_per_clip: 8
+num_frames_per_clip: 4
+min_pixels: 100352  # 128 * 28 * 28
+max_pixels: 200704  # 256 * 28 * 28
 
 quantization:
   load_in_4bit: true

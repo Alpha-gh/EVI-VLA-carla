@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
+import gc
 import json
 import logging
 from collections.abc import Sequence
@@ -26,12 +28,14 @@ LOGGER = logging.getLogger("evi_vla.train_vlm_qlora")
 class QLoRAConfig:
     """Configuration parsed from `configs/vlm_qlora.yaml`."""
 
-    model_name: str = "Qwen/Qwen3-VL-8B-Instruct"
+    model_name: str = "Qwen/Qwen3-VL-4B-Instruct"
     train_split: str = "datasets/splits/train.json"
     val_split: str = "datasets/splits/val.json"
     output_dir: str = "checkpoints/qwen3_vl_qlora"
     log_dir: str = "logs/vlm_qlora"
-    num_frames_per_clip: int = 8
+    num_frames_per_clip: int = 4
+    min_pixels: int = 128 * 28 * 28
+    max_pixels: int = 200704
     lora_r: int = 16
     lora_alpha: int = 32
     lora_dropout: float = 0.05
@@ -49,7 +53,9 @@ class QLoRAConfig:
     bf16: bool = True
     gradient_checkpointing: bool = True
     gradient_accumulation_steps: int = 8
+    per_device_train_batch_size: int = 1
     num_train_epochs: int = 3
+    max_seq_length: int = 2048
     seed: int = 42
 
 
@@ -59,12 +65,14 @@ def load_qlora_config(config_path: str | Path = "configs/vlm_qlora.yaml") -> QLo
     lora = raw.get("lora", {})
     tr = raw.get("training", {})
     return QLoRAConfig(
-        model_name=str(raw.get("model_name", "Qwen/Qwen3-VL-8B-Instruct")),
+        model_name=str(raw.get("model_name", "Qwen/Qwen3-VL-4B-Instruct")),
         train_split=str(raw.get("train_split", "datasets/splits/train.json")),
         val_split=str(raw.get("val_split", "datasets/splits/val.json")),
         output_dir=str(raw.get("output_dir", "checkpoints/qwen3_vl_qlora")),
         log_dir=str(raw.get("log_dir", "logs/vlm_qlora")),
-        num_frames_per_clip=int(raw.get("num_frames_per_clip", 8)),
+        num_frames_per_clip=int(raw.get("num_frames_per_clip", 4)),
+        min_pixels=int(raw.get("min_pixels", 128 * 28 * 28)),
+        max_pixels=int(raw.get("max_pixels", 200704)),
         lora_r=int(lora.get("r", 16)),
         lora_alpha=int(lora.get("lora_alpha", 32)),
         lora_dropout=float(lora.get("lora_dropout", 0.05)),
@@ -74,7 +82,9 @@ def load_qlora_config(config_path: str | Path = "configs/vlm_qlora.yaml") -> QLo
         bf16=bool(tr.get("bf16", True)),
         gradient_checkpointing=bool(tr.get("gradient_checkpointing", True)),
         gradient_accumulation_steps=int(tr.get("gradient_accumulation_steps", 8)),
+        per_device_train_batch_size=int(tr.get("per_device_train_batch_size", 1)),
         num_train_epochs=int(tr.get("num_train_epochs", 3)),
+        max_seq_length=int(tr.get("max_seq_length", 2048)),
         seed=int(tr.get("seed", 42)),
     )
 
@@ -166,8 +176,11 @@ class CarlaEvidenceDataset(Dataset[dict[str, Any]]):
 
 
 def _encode_sample(processor: Any, sample: dict[str, Any], max_length: int = 2048) -> dict[str, torch.Tensor]:
-    """Encode 8 frames + prompt + ground-truth JSON target for causal LM loss."""
-    images = [Image.open(p).convert("RGB") for p in sample["frames"]]
+    """Encode sampled frames + prompt + ground-truth JSON target for causal LM loss."""
+    images: list[Image.Image] = []
+    for p in sample["frames"]:
+        with Image.open(p) as im:
+            images.append(im.convert("RGB"))
     prompt = (
         f"Analyze camera {sample['camera_id']} for '{sample['incident_type']}' "
         "and output strict EvidenceRecord JSON."
@@ -213,16 +226,23 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
         bnb_4bit_compute_dtype=torch.bfloat16 if cfg.bf16 else torch.float16,
         bnb_4bit_use_double_quant=True,
     )
-    processor = AutoProcessor.from_pretrained(cfg.model_name)
+    processor = AutoProcessor.from_pretrained(
+        cfg.model_name,
+        min_pixels=cfg.min_pixels,
+        max_pixels=cfg.max_pixels,
+    )
     base_model = VLMClass.from_pretrained(
         cfg.model_name,
         quantization_config=bnb_config,
         device_map="auto",
+        low_cpu_mem_usage=True,
         torch_dtype=torch.bfloat16 if cfg.bf16 else torch.float16,
     )
     base_model = prepare_model_for_kbit_training(base_model)
     if cfg.gradient_checkpointing:
         base_model.gradient_checkpointing_enable()
+        if hasattr(base_model, "enable_input_require_grads"):
+            base_model.enable_input_require_grads()
 
     lora_cfg = LoraConfig(
         r=cfg.lora_r,
@@ -273,7 +293,7 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
             for step, sample in enumerate(train_ds, start=1):
                 if not sample["frames"]:
                     continue
-                batch = _encode_sample(processor, sample)
+                batch = _encode_sample(processor, sample, max_length=cfg.max_seq_length)
                 batch = {k: v.to(device) for k, v in batch.items()}
                 with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=torch.cuda.is_available()):
                     loss = model(**batch).loss / cfg.gradient_accumulation_steps
@@ -283,6 +303,11 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
                 if step % cfg.gradient_accumulation_steps == 0 or step == len(train_ds):
                     optimizer.step()
                     optimizer.zero_grad()
+                del batch, loss
+                if step % cfg.gradient_accumulation_steps == 0:
+                    gc.collect()
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
 
             train_loss = total_train / max(1, n_train)
 
@@ -293,7 +318,7 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
                 for sample in val_ds:
                     if not sample["frames"]:
                         continue
-                    batch = _encode_sample(processor, sample)
+                    batch = _encode_sample(processor, sample, max_length=cfg.max_seq_length)
                     batch = {k: v.to(device) for k, v in batch.items()}
                     with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=torch.cuda.is_available()):
                         v_loss = model(**batch).loss
@@ -320,12 +345,19 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """CLI entrypoint for Qwen3-VL-8B QLoRA fine-tuning."""
+    """CLI entrypoint for Qwen3-VL QLoRA fine-tuning."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-    parser = argparse.ArgumentParser(description="QLoRA fine-tuning for Qwen3-VL-8B-Instruct.")
+    parser = argparse.ArgumentParser(description="QLoRA fine-tuning for Qwen3-VL-Instruct.")
     parser.add_argument("--config", default="configs/vlm_qlora.yaml", help="Path to QLoRA YAML.")
+    parser.add_argument(
+        "--model-id",
+        default=None,
+        help="Optional HuggingFace model override (e.g., Qwen/Qwen3-VL-8B-Instruct on 16GB+ GPUs).",
+    )
     args = parser.parse_args(argv)
     cfg = load_qlora_config(args.config)
+    if args.model_id:
+        cfg = dataclasses.replace(cfg, model_name=args.model_id)
     out = train_qlora(cfg)
     print(f"Saved QLoRA adapters to: {out}")
 
