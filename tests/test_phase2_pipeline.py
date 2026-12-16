@@ -292,6 +292,73 @@ class TestQwenAgentAndBaselineB3:
         assert nv_agg["accepted"] is False
         assert nv_agg["action"] == "abstain"
 
+    def test_baseline_b3_incremental_checkpoint_resume(self, tmp_path: Path) -> None:
+        from evidence.schema import EvidenceRecord, save_evidence_jsonl
+
+        raw_root = tmp_path / "raw"
+        ep_dir = _create_synthetic_episode(raw_root, "ep_resume_01", "rear_end_collision", 1)
+        split_episodes = [
+            {
+                "episode_id": "ep_resume_01",
+                "base_scenario_id": "ep_resume_01",
+                "episode_dir": str(ep_dir),
+                "scenario_type": "rear_end_collision",
+                "label": 1,
+                "is_degraded": False,
+                "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+            }
+        ]
+
+        evidence_jsonl = tmp_path / "b3_evidence.jsonl"
+        preexisting = [
+            EvidenceRecord(
+                incident_id="ep_resume_01",
+                dataset="carla",
+                camera_id=cam_id,
+                t_start=0.0,
+                t_end=8.0,
+                incident_type="rear_end_collision",
+                observation=f"cached {cam_id}",
+                stance="supports",
+                objects=[],
+                confidence=0.90,
+                quality=QualityMetrics(blur=0.1, occlusion=0.05),
+                sensor_status="ok",
+                model="qwen3-vl-8b",
+            )
+            for cam_id in ("CAM01", "CAM02")
+        ]
+        save_evidence_jsonl(preexisting, evidence_jsonl)
+
+        analyzed_cams: list[str] = []
+
+        class _SpyAgent(Qwen3VLAgent):
+            def analyze_camera_clip(self, episode_dir, camera_id, **kwargs):  # type: ignore[override]
+                analyzed_cams.append(camera_id)
+                return super().analyze_camera_clip(episode_dir, camera_id, **kwargs)
+
+        agent = _SpyAgent(
+            inference_fn=lambda _f, _p: json.dumps(
+                {"observation": "collision", "stance": "supports", "confidence": 0.88, "objects": []}
+            )
+        )
+        report = evaluate_baseline_b3(
+            split_episodes,
+            agent,
+            evidence_out=evidence_jsonl,
+            metrics_out=tmp_path / "b3_metrics.json",
+            plots_dir=tmp_path / "plots",
+            resume=True,
+            show_progress=False,
+        )
+        assert analyzed_cams == ["CAM03", "CAM04"]
+        assert report["resumed_clips"] == 2
+        assert report["inferred_clips"] == 2
+        assert report["num_evidence_records"] == 4
+        loaded = load_evidence_jsonl(evidence_jsonl)
+        assert len(loaded) == 4
+        assert {r.camera_id for r in loaded} == {"CAM01", "CAM02", "CAM03", "CAM04"}
+
 
 class TestTrainingAndOptunaGate:
     """Task 7 tests: QLoRA dataset contract, 3-trial Optuna dry-run, and multi-seed gate."""

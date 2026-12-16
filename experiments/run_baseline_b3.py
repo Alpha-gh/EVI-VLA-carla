@@ -5,12 +5,16 @@ from __future__ import annotations
 import argparse
 import gc
 import json
+import logging
+import time
+from collections import deque
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
+from tqdm import tqdm
 
 from evaluation.metrics import (
     compute_brier_score,
@@ -22,8 +26,10 @@ from evaluation.metrics import (
     compute_unsafe_action_rate,
     plot_reliability_diagram,
 )
-from evidence.schema import EvidenceRecord, save_evidence_jsonl
+from evidence.schema import EvidenceRecord
 from vlm_agents.qwen_agent import DEFAULT_MODEL_ID, Qwen3VLAgent
+
+LOGGER = logging.getLogger("evi_vla.run_baseline_b3")
 
 
 def aggregate_majority_vote(records: Sequence[EvidenceRecord]) -> dict[str, Any]:
@@ -79,6 +85,31 @@ def aggregate_majority_vote(records: Sequence[EvidenceRecord]) -> dict[str, Any]
     }
 
 
+def _load_checkpoint_jsonl(evidence_path: Path) -> dict[tuple[str, str], EvidenceRecord]:
+    """Load completed `(incident_id, camera_id)` records from an existing JSONL."""
+    checkpoint: dict[tuple[str, str], EvidenceRecord] = {}
+    if not evidence_path.is_file():
+        return checkpoint
+
+    with evidence_path.open("r", encoding="utf-8") as handle:
+        for line_no, raw_line in enumerate(handle, start=1):
+            stripped = raw_line.strip()
+            if not stripped:
+                continue
+            try:
+                rec = EvidenceRecord.from_json(stripped)
+            except Exception as exc:
+                LOGGER.warning(
+                    "Skipping malformed checkpoint line %d in %s: %s",
+                    line_no,
+                    evidence_path,
+                    exc,
+                )
+                continue
+            checkpoint[(rec.incident_id, rec.camera_id)] = rec
+    return checkpoint
+
+
 def evaluate_baseline_b3(
     split_episodes: Sequence[dict[str, Any]],
     agent: Qwen3VLAgent,
@@ -86,8 +117,24 @@ def evaluate_baseline_b3(
     evidence_out: str | Path = "results/b3_evidence.jsonl",
     metrics_out: str | Path = "results/b3_metrics.json",
     plots_dir: str | Path = "results",
+    resume: bool = True,
+    show_progress: bool = True,
 ) -> dict[str, Any]:
-    """Run Baseline B3 across all 4 cameras per episode and compute all metrics."""
+    """Run Baseline B3 across all 4 cameras per episode with incremental JSONL checkpointing."""
+    evidence_path = Path(evidence_out)
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+
+    checkpoint: dict[tuple[str, str], EvidenceRecord] = {}
+    if resume and evidence_path.is_file():
+        checkpoint = _load_checkpoint_jsonl(evidence_path)
+    else:
+        evidence_path.write_text("", encoding="utf-8")
+
+    total_clips = sum(
+        len(ep.get("camera_ids", ["CAM01", "CAM02", "CAM03", "CAM04"]))
+        for ep in split_episodes
+    )
+
     all_records: list[EvidenceRecord] = []
     y_true: list[int] = []
     y_pred: list[int] = []
@@ -97,42 +144,84 @@ def evaluate_baseline_b3(
     actions_taken: list[str] = []
     episode_predictions: list[dict[str, Any]] = []
 
-    for ep in split_episodes:
-        ep_dir = Path(ep["episode_dir"])
-        meta_path = ep_dir / "metadata.json"
-        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
-        t_start = float(meta.get("start_timestamp") or 0.0)
-        t_end = float(meta.get("end_timestamp") or 8.0)
-        camera_ids: list[str] = list(ep.get("camera_ids", ["CAM01", "CAM02", "CAM03", "CAM04"]))
+    rolling_latencies: deque[float] = deque(maxlen=10)
+    resumed_clips = 0
+    inferred_clips = 0
 
-        ep_records: list[EvidenceRecord] = []
-        for cam_id in camera_ids:
-            rec = agent.analyze_camera_clip(
-                ep_dir,
-                cam_id,
-                incident_id=str(ep["episode_id"]),
-                incident_type=str(ep["scenario_type"]),
-                t_start=t_start,
-                t_end=t_end,
+    with (
+        evidence_path.open("a", encoding="utf-8") as jsonl_file,
+        tqdm(
+            total=total_clips,
+            desc="Baseline B3",
+            unit="clip",
+            dynamic_ncols=True,
+            disable=not show_progress,
+        ) as pbar,
+    ):
+        for ep in split_episodes:
+            ep_id = str(ep["episode_id"])
+            ep_dir = Path(ep["episode_dir"])
+            meta_path = ep_dir / "metadata.json"
+            meta = (
+                json.loads(meta_path.read_text(encoding="utf-8"))
+                if meta_path.is_file()
+                else {}
             )
-            ep_records.append(rec)
-            all_records.append(rec)
-            gc.collect()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            t_start = float(meta.get("start_timestamp") or 0.0)
+            t_end = float(meta.get("end_timestamp") or 8.0)
+            camera_ids: list[str] = list(
+                ep.get("camera_ids", ["CAM01", "CAM02", "CAM03", "CAM04"])
+            )
 
-        agg = aggregate_majority_vote(ep_records)
-        agg["label"] = int(ep["label"])
-        episode_predictions.append(agg)
+            ep_records: list[EvidenceRecord] = []
+            for cam_id in camera_ids:
+                key = (ep_id, cam_id)
+                if key in checkpoint:
+                    rec = checkpoint[key]
+                    resumed_clips += 1
+                    pbar.set_postfix_str(f"{ep_id}/{cam_id} [cached]")
+                    pbar.update(1)
+                else:
+                    clip_t0 = time.perf_counter()
+                    rec = agent.analyze_camera_clip(
+                        ep_dir,
+                        cam_id,
+                        incident_id=ep_id,
+                        incident_type=str(ep["scenario_type"]),
+                        t_start=t_start,
+                        t_end=t_end,
+                    )
+                    clip_dt = time.perf_counter() - clip_t0
+                    rolling_latencies.append(clip_dt)
+                    avg_dt = sum(rolling_latencies) / len(rolling_latencies)
 
-        y_true.append(int(ep["label"]))
-        y_pred.append(int(agg["predicted_label"]))
-        y_prob.append(float(agg["p_incident"]))
-        uncertainties.append(float(agg["uncertainty"]))
-        decisions.append(bool(agg["accepted"]))
-        actions_taken.append(str(agg["action"]))
+                    jsonl_file.write(rec.to_json(indent=None, by_alias=True) + "\n")
+                    jsonl_file.flush()
+                    checkpoint[key] = rec
+                    inferred_clips += 1
 
-    save_evidence_jsonl(all_records, evidence_out)
+                    pbar.set_postfix_str(
+                        f"{ep_id}/{cam_id} {clip_dt:.2f}s (avg {avg_dt:.2f}s/clip)"
+                    )
+                    pbar.update(1)
+
+                    gc.collect()
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+
+                ep_records.append(rec)
+                all_records.append(rec)
+
+            agg = aggregate_majority_vote(ep_records)
+            agg["label"] = int(ep["label"])
+            episode_predictions.append(agg)
+
+            y_true.append(int(ep["label"]))
+            y_pred.append(int(agg["predicted_label"]))
+            y_prob.append(float(agg["p_incident"]))
+            uncertainties.append(float(agg["uncertainty"]))
+            decisions.append(bool(agg["accepted"]))
+            actions_taken.append(str(agg["action"]))
 
     cls_metrics = compute_classification_metrics(y_true, y_pred)
     ece = compute_ece(y_true, y_prob, n_bins=10)
@@ -162,6 +251,8 @@ def evaluate_baseline_b3(
         "baseline": "B3_Qwen3VL8B_MajorityVote",
         "num_episodes": len(split_episodes),
         "num_evidence_records": len(all_records),
+        "resumed_clips": resumed_clips,
+        "inferred_clips": inferred_clips,
         **cls_metrics,
         "ece": ece,
         "brier_score": brier,
@@ -189,6 +280,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--evidence-out", default="results/b3_evidence.jsonl", help="Output JSONL.")
     parser.add_argument("--metrics-out", default="results/b3_metrics.json", help="Output metrics JSON.")
     parser.add_argument("--plots-dir", default="results", help="Output directory for plots.")
+    parser.add_argument(
+        "--resume",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Resume from existing --evidence-out JSONL checkpoint (use --no-resume to restart).",
+    )
     args = parser.parse_args(argv)
 
     episodes = json.loads(Path(args.split).read_text(encoding="utf-8"))
@@ -199,6 +296,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         evidence_out=args.evidence_out,
         metrics_out=args.metrics_out,
         plots_dir=args.plots_dir,
+        resume=args.resume,
     )
     summary = {k: v for k, v in report.items() if k != "episode_predictions"}
     print(json.dumps(summary, indent=2))
