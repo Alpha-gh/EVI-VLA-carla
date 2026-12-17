@@ -445,6 +445,66 @@ class TestTrainingAndOptunaGate:
         assert cam02_target["sensor_status"] == "missing"
         assert cam04_target["stance"] == "not_visible"
 
+    def test_qlora_mid_epoch_checkpoint_and_resume_state(self, tmp_path: Path) -> None:
+        import torch
+        import torch.nn as nn
+        from training.train_vlm_qlora import resolve_resume_state, save_training_checkpoint
+
+        class _MockAdapterModel(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.proj = nn.Linear(4, 4)
+
+            def save_pretrained(self, path: str) -> None:
+                Path(path).mkdir(parents=True, exist_ok=True)
+                (Path(path) / "adapter_config.json").write_text("{}", encoding="utf-8")
+
+        model = _MockAdapterModel()
+        opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
+        latest_dir = tmp_path / "latest"
+
+        # Save mid-epoch checkpoint after batch_idx=24 (25 clips processed)
+        save_training_checkpoint(
+            latest_dir,
+            model,
+            None,
+            opt,
+            epoch=2,
+            batch_idx=24,
+            global_step=125,
+            epoch_completed=False,
+            best_val_loss=0.42,
+            total_train=10.0,
+            n_train=25,
+        )
+        assert (latest_dir / "adapter_config.json").is_file()
+        assert (latest_dir / "optimizer.pt").is_file()
+        assert (latest_dir / "trainer_state.json").is_file()
+
+        mid_resume = resolve_resume_state(latest_dir)
+        assert mid_resume is not None
+        assert mid_resume["start_epoch"] == 2
+        assert mid_resume["start_batch_idx"] == 25
+        assert mid_resume["global_step"] == 125
+        assert mid_resume["n_train"] == 25
+
+        # Save completed-epoch checkpoint -> skips to epoch 3, batch_idx 0
+        save_training_checkpoint(
+            latest_dir,
+            model,
+            None,
+            opt,
+            epoch=2,
+            batch_idx=99,
+            global_step=200,
+            epoch_completed=True,
+            best_val_loss=0.38,
+        )
+        end_resume = resolve_resume_state(latest_dir)
+        assert end_resume is not None
+        assert end_resume["start_epoch"] == 3
+        assert end_resume["start_batch_idx"] == 0
+
     def test_optuna_three_trial_dry_run_and_multiseed_eval(self, tmp_path: Path) -> None:
         policy_cfg = Path(__file__).resolve().parents[1] / "configs" / "action_policy.yaml"
         train_samples = generate_synthetic_gate_samples(48, seed=42, policy_config_path=policy_cfg)

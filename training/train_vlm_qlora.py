@@ -10,6 +10,7 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ import torch
 import yaml
 from PIL import Image
 from torch.utils.data import Dataset
+from tqdm import tqdm
 
 from evidence.schema import EvidenceRecord
 from vlm_agents.qwen_agent import compute_clip_quality, sample_uniform_frames
@@ -278,9 +280,82 @@ def build_qlora_optimizer(model: torch.nn.Module, cfg: QLoRAConfig) -> torch.opt
     )
 
 
-def train_qlora(cfg: QLoRAConfig) -> Path:
+def save_training_checkpoint(
+    checkpoint_dir: Path,
+    model: Any,
+    processor: Any,
+    optimizer: torch.optim.Optimizer,
+    *,
+    epoch: int,
+    batch_idx: int,
+    global_step: int,
+    epoch_completed: bool,
+    best_val_loss: float,
+    total_train: float = 0.0,
+    n_train: int = 0,
+) -> Path:
+    """Persist LoRA adapter weights, optimizer state, and `trainer_state.json`."""
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    model.save_pretrained(str(checkpoint_dir))
+    if processor is not None and hasattr(processor, "save_pretrained"):
+        processor.save_pretrained(str(checkpoint_dir))
+    torch.save(optimizer.state_dict(), checkpoint_dir / "optimizer.pt")
+
+    state = {
+        "epoch": int(epoch),
+        "batch_idx": int(batch_idx),
+        "global_step": int(global_step),
+        "epoch_completed": bool(epoch_completed),
+        "best_val_loss": float(best_val_loss),
+        "total_train": float(total_train),
+        "n_train": int(n_train),
+    }
+    state_path = checkpoint_dir / "trainer_state.json"
+    tmp_path = checkpoint_dir / "trainer_state.json.tmp"
+    tmp_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    tmp_path.replace(state_path)
+    return checkpoint_dir
+
+
+def resolve_resume_state(checkpoint_dir: Path) -> dict[str, Any] | None:
+    """Load `trainer_state.json` and compute `(start_epoch, start_batch_idx, ...)`."""
+    state_path = checkpoint_dir / "trainer_state.json"
+    if not state_path.is_file():
+        return None
+    raw = json.loads(state_path.read_text(encoding="utf-8"))
+    saved_epoch = int(raw["epoch"])
+    saved_batch_idx = int(raw.get("batch_idx", -1))
+    epoch_completed = bool(raw.get("epoch_completed", False))
+
+    if epoch_completed:
+        start_epoch = saved_epoch + 1
+        start_batch_idx = 0
+        total_train = 0.0
+        n_train = 0
+    else:
+        start_epoch = saved_epoch
+        start_batch_idx = saved_batch_idx + 1
+        total_train = float(raw.get("total_train", 0.0))
+        n_train = int(raw.get("n_train", 0))
+
+    return {
+        "start_epoch": start_epoch,
+        "start_batch_idx": start_batch_idx,
+        "global_step": int(raw.get("global_step", 0)),
+        "best_val_loss": float(raw.get("best_val_loss", float("inf"))),
+        "total_train": total_train,
+        "n_train": n_train,
+    }
+
+
+def train_qlora(
+    cfg: QLoRAConfig,
+    *,
+    save_every: int = 25,
+    resume: bool = False,
+) -> Path:
     """Run 4-bit QLoRA fine-tuning strictly on `train_split` and validate on `val_split`."""
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoProcessor, BitsAndBytesConfig
 
     try:
@@ -289,6 +364,11 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
         from transformers import AutoModelForImageTextToText as VLMClass
 
     torch.manual_seed(cfg.seed)
+    out_dir = Path(cfg.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    latest_dir = out_dir / "latest"
+    resume_state = resolve_resume_state(latest_dir) if resume else None
+
     bnb_kwargs, load_kwargs = build_qlora_load_kwargs(cfg)
     bnb_config = BitsAndBytesConfig(**bnb_kwargs)
     processor = AutoProcessor.from_pretrained(
@@ -308,17 +388,33 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
         if hasattr(base_model, "enable_input_require_grads"):
             base_model.enable_input_require_grads()
 
-    lora_cfg = LoraConfig(
-        r=cfg.lora_r,
-        lora_alpha=cfg.lora_alpha,
-        lora_dropout=cfg.lora_dropout,
-        bias="none",
-        task_type="CAUSAL_LM",
-        target_modules=list(cfg.target_modules),
-    )
-    model = get_peft_model(base_model, lora_cfg)
+    if resume_state is not None:
+        LOGGER.info(
+            "Resuming LoRA adapter from %s (epoch=%d, batch_idx=%d, global_step=%d)",
+            latest_dir,
+            resume_state["start_epoch"],
+            resume_state["start_batch_idx"],
+            resume_state["global_step"],
+        )
+        model = PeftModel.from_pretrained(base_model, str(latest_dir), is_trainable=True)
+    else:
+        lora_cfg = LoraConfig(
+            r=cfg.lora_r,
+            lora_alpha=cfg.lora_alpha,
+            lora_dropout=cfg.lora_dropout,
+            bias="none",
+            task_type="CAUSAL_LM",
+            target_modules=list(cfg.target_modules),
+        )
+        model = get_peft_model(base_model, lora_cfg)
+
     freeze_vision_encoder(model)
     optimizer = build_qlora_optimizer(model, cfg)
+    if resume_state is not None and (latest_dir / "optimizer.pt").is_file():
+        opt_state = torch.load(
+            latest_dir / "optimizer.pt", map_location="cpu", weights_only=False
+        )
+        optimizer.load_state_dict(opt_state)
 
     train_ds = CarlaEvidenceDataset(cfg.train_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)
     val_ds = CarlaEvidenceDataset(cfg.val_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)
@@ -337,54 +433,127 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
 
     amp_dtype = torch.bfloat16 if cfg.bf16 else torch.float16
     device = next(model.parameters()).device
-    best_val_loss = float("inf")
-    out_dir = Path(cfg.output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    start_epoch = resume_state["start_epoch"] if resume_state is not None else 1
+    best_val_loss = resume_state["best_val_loss"] if resume_state is not None else float("inf")
+    global_step = resume_state["global_step"] if resume_state is not None else 0
 
-    with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
+    csv_exists = resume_state is not None and csv_path.is_file() and csv_path.stat().st_size > 0
+    csv_mode = "a" if csv_exists else "w"
+
+    with csv_path.open(csv_mode, newline="", encoding="utf-8") as csv_file:
         csv_writer = csv.writer(csv_file)
-        csv_writer.writerow(["epoch", "train_loss", "val_loss"])
+        if not csv_exists:
+            csv_writer.writerow(["epoch", "train_loss", "val_loss"])
 
-        for epoch in range(1, cfg.num_train_epochs + 1):
+        for epoch in range(start_epoch, cfg.num_train_epochs + 1):
             model.train()
             optimizer.zero_grad()
-            total_train = 0.0
-            n_train = 0
 
-            for step, sample in enumerate(train_ds, start=1):
+            if resume_state is not None and epoch == start_epoch:
+                initial_batch_idx = min(resume_state["start_batch_idx"], len(train_ds))
+                total_train = resume_state["total_train"]
+                n_train = resume_state["n_train"]
+            else:
+                initial_batch_idx = 0
+                total_train = 0.0
+                n_train = 0
+
+            train_iter = islice(enumerate(train_ds), initial_batch_idx, None)
+            train_pbar = tqdm(
+                train_iter,
+                initial=initial_batch_idx,
+                total=len(train_ds),
+                desc=f"Epoch {epoch}/{cfg.num_train_epochs} [train]",
+                unit="clip",
+                dynamic_ncols=True,
+            )
+            last_batch_idx = initial_batch_idx - 1
+            for batch_idx, sample in train_pbar:
+                last_batch_idx = batch_idx
                 if not sample["frames"]:
                     continue
                 batch = _encode_sample(processor, sample, max_length=cfg.max_seq_length)
                 batch = {k: v.to(device) for k, v in batch.items()}
                 with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=torch.cuda.is_available()):
-                    loss = model(**batch).loss / cfg.gradient_accumulation_steps
+                    raw_loss = model(**batch).loss
+                    loss = raw_loss / cfg.gradient_accumulation_steps
                 loss.backward()
-                total_train += float(loss.item()) * cfg.gradient_accumulation_steps
+                step_loss = float(raw_loss.item())
+                total_train += step_loss
                 n_train += 1
-                if step % cfg.gradient_accumulation_steps == 0 or step == len(train_ds):
+                global_step += 1
+
+                clips_done = batch_idx + 1
+                if clips_done % cfg.gradient_accumulation_steps == 0 or clips_done == len(train_ds):
                     optimizer.step()
                     optimizer.zero_grad()
-                del batch, loss
-                if step % cfg.gradient_accumulation_steps == 0:
+
+                lr = float(optimizer.param_groups[0]["lr"])
+                vram = (
+                    float(torch.cuda.memory_allocated() / (1024**3))
+                    if torch.cuda.is_available()
+                    else 0.0
+                )
+                train_pbar.set_postfix(
+                    loss=f"{step_loss:.4f}",
+                    lr=f"{lr:.2e}",
+                    vram_gb=f"{vram:.2f}",
+                )
+
+                del batch, raw_loss, loss
+                if clips_done % cfg.gradient_accumulation_steps == 0:
                     gc.collect()
                     if torch.cuda.is_available():
                         torch.cuda.empty_cache()
+
+                if save_every > 0 and clips_done % save_every == 0:
+                    save_training_checkpoint(
+                        latest_dir,
+                        model,
+                        processor,
+                        optimizer,
+                        epoch=epoch,
+                        batch_idx=batch_idx,
+                        global_step=global_step,
+                        epoch_completed=False,
+                        best_val_loss=best_val_loss,
+                        total_train=total_train,
+                        n_train=n_train,
+                    )
 
             train_loss = total_train / max(1, n_train)
 
             model.eval()
             total_val = 0.0
             n_val = 0
+            val_pbar = tqdm(
+                val_ds,
+                total=len(val_ds),
+                desc=f"Epoch {epoch}/{cfg.num_train_epochs} [val]",
+                unit="clip",
+                dynamic_ncols=True,
+            )
             with torch.no_grad():
-                for sample in val_ds:
+                for sample in val_pbar:
                     if not sample["frames"]:
                         continue
                     batch = _encode_sample(processor, sample, max_length=cfg.max_seq_length)
                     batch = {k: v.to(device) for k, v in batch.items()}
                     with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=torch.cuda.is_available()):
                         v_loss = model(**batch).loss
-                    total_val += float(v_loss.item())
+                    val_step_loss = float(v_loss.item())
+                    total_val += val_step_loss
                     n_val += 1
+                    vram = (
+                        float(torch.cuda.memory_allocated() / (1024**3))
+                        if torch.cuda.is_available()
+                        else 0.0
+                    )
+                    val_pbar.set_postfix(
+                        loss=f"{val_step_loss:.4f}",
+                        vram_gb=f"{vram:.2f}",
+                    )
+                    del batch, v_loss
             val_loss = total_val / max(1, n_val)
 
             csv_writer.writerow([epoch, f"{train_loss:.6f}", f"{val_loss:.6f}"])
@@ -393,11 +562,35 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
                 writer.add_scalar("loss/train", train_loss, epoch)
                 writer.add_scalar("loss/val", val_loss, epoch)
 
-            LOGGER.info("Epoch %d/%d | train_loss=%.4f | val_loss=%.4f", epoch, cfg.num_train_epochs, train_loss, val_loss)
+            epoch_msg = (
+                f"Epoch {epoch}/{cfg.num_train_epochs} | "
+                f"train_loss={train_loss:.4f} | val_loss={val_loss:.4f}"
+            )
+            LOGGER.info(epoch_msg)
+            print(epoch_msg, flush=True)
+
+            epoch_dir = out_dir / f"epoch_{epoch}"
+            model.save_pretrained(str(epoch_dir))
+            processor.save_pretrained(str(epoch_dir))
+
             if val_loss <= best_val_loss:
                 best_val_loss = val_loss
                 model.save_pretrained(str(out_dir / "best_adapter"))
                 processor.save_pretrained(str(out_dir / "best_adapter"))
+
+            save_training_checkpoint(
+                latest_dir,
+                model,
+                processor,
+                optimizer,
+                epoch=epoch,
+                batch_idx=max(0, last_batch_idx),
+                global_step=global_step,
+                epoch_completed=True,
+                best_val_loss=best_val_loss,
+                total_train=0.0,
+                n_train=0,
+            )
 
     model.save_pretrained(str(out_dir / "final_adapter"))
     if writer is not None:
@@ -415,11 +608,22 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=None,
         help="Optional HuggingFace model override (e.g., Qwen/Qwen3-VL-8B-Instruct on 16GB+ GPUs).",
     )
+    parser.add_argument(
+        "--save-every",
+        type=int,
+        default=25,
+        help="Save mid-epoch checkpoint to latest/ every N clips (default: 25).",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume training from checkpoints/.../latest/trainer_state.json if available.",
+    )
     args = parser.parse_args(argv)
     cfg = load_qlora_config(args.config)
     if args.model_id:
         cfg = dataclasses.replace(cfg, model_name=args.model_id)
-    out = train_qlora(cfg)
+    out = train_qlora(cfg, save_every=args.save_every, resume=args.resume)
     print(f"Saved QLoRA adapters to: {out}")
 
 
