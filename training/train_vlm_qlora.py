@@ -50,6 +50,7 @@ class QLoRAConfig:
     )
     learning_rate: float = 1e-4
     weight_decay: float = 0.01
+    optim: str = "paged_adamw_8bit"
     bf16: bool = True
     gradient_checkpointing: bool = True
     gradient_accumulation_steps: int = 8
@@ -57,6 +58,9 @@ class QLoRAConfig:
     num_train_epochs: int = 3
     max_seq_length: int = 2048
     seed: int = 42
+    max_memory: dict[int | str, str] = dataclasses.field(
+        default_factory=lambda: {0: "6.5GiB", "cpu": "14GiB"}
+    )
 
 
 def load_qlora_config(config_path: str | Path = "configs/vlm_qlora.yaml") -> QLoRAConfig:
@@ -79,6 +83,7 @@ def load_qlora_config(config_path: str | Path = "configs/vlm_qlora.yaml") -> QLo
         target_modules=tuple(lora.get("target_modules", QLoRAConfig.target_modules)),
         learning_rate=float(tr.get("learning_rate", 1e-4)),
         weight_decay=float(tr.get("weight_decay", 0.01)),
+        optim=str(tr.get("optim", "paged_adamw_8bit")),
         bf16=bool(tr.get("bf16", True)),
         gradient_checkpointing=bool(tr.get("gradient_checkpointing", True)),
         gradient_accumulation_steps=int(tr.get("gradient_accumulation_steps", 8)),
@@ -209,6 +214,70 @@ def _encode_sample(processor: Any, sample: dict[str, Any], max_length: int = 204
     return encoded
 
 
+def build_qlora_load_kwargs(cfg: QLoRAConfig) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build 4-bit NF4 + hybrid GPU/CPU offload kwargs for 8GB VRAM + 16GB RAM."""
+    compute_dtype = torch.bfloat16 if cfg.bf16 else torch.float16
+    bnb_kwargs: dict[str, Any] = {
+        "load_in_4bit": True,
+        "bnb_4bit_quant_type": "nf4",
+        "bnb_4bit_compute_dtype": compute_dtype,
+        "bnb_4bit_use_double_quant": True,
+        "llm_int8_enable_fp32_cpu_offload": True,
+    }
+    load_kwargs: dict[str, Any] = {
+        "device_map": "auto",
+        "max_memory": dict(cfg.max_memory)
+        if torch.cuda.is_available()
+        else {"cpu": cfg.max_memory.get("cpu", "14GiB")},
+        "low_cpu_mem_usage": True,
+        "torch_dtype": compute_dtype,
+    }
+    return bnb_kwargs, load_kwargs
+
+
+def freeze_vision_encoder(model: torch.nn.Module) -> int:
+    """Freeze all visual/vision_tower parameters so LoRA trains strictly on LLM layers."""
+    frozen = 0
+    for name, param in model.named_parameters():
+        if "visual" in name or "vision" in name:
+            param.requires_grad = False
+            frozen += 1
+    return frozen
+
+
+def build_qlora_optimizer(model: torch.nn.Module, cfg: QLoRAConfig) -> torch.optim.Optimizer:
+    """Instantiate configured optimizer (defaulting to `paged_adamw_8bit`)."""
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    optim_name = cfg.optim.strip().lower()
+    if optim_name == "paged_adamw_8bit":
+        try:
+            from bitsandbytes.optim import PagedAdamW8bit
+
+            return PagedAdamW8bit(
+                trainable, lr=cfg.learning_rate, weight_decay=cfg.weight_decay
+            )
+        except Exception as exc:
+            LOGGER.warning(
+                "Falling back to torch.optim.AdamW because PagedAdamW8bit is unavailable: %s",
+                exc,
+            )
+    elif optim_name == "adamw_8bit":
+        try:
+            from bitsandbytes.optim import AdamW8bit
+
+            return AdamW8bit(
+                trainable, lr=cfg.learning_rate, weight_decay=cfg.weight_decay
+            )
+        except Exception as exc:
+            LOGGER.warning(
+                "Falling back to torch.optim.AdamW because AdamW8bit is unavailable: %s",
+                exc,
+            )
+    return torch.optim.AdamW(
+        trainable, lr=cfg.learning_rate, weight_decay=cfg.weight_decay
+    )
+
+
 def train_qlora(cfg: QLoRAConfig) -> Path:
     """Run 4-bit QLoRA fine-tuning strictly on `train_split` and validate on `val_split`."""
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
@@ -220,12 +289,8 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
         from transformers import AutoModelForImageTextToText as VLMClass
 
     torch.manual_seed(cfg.seed)
-    bnb_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_compute_dtype=torch.bfloat16 if cfg.bf16 else torch.float16,
-        bnb_4bit_use_double_quant=True,
-    )
+    bnb_kwargs, load_kwargs = build_qlora_load_kwargs(cfg)
+    bnb_config = BitsAndBytesConfig(**bnb_kwargs)
     processor = AutoProcessor.from_pretrained(
         cfg.model_name,
         min_pixels=cfg.min_pixels,
@@ -234,10 +299,9 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
     base_model = VLMClass.from_pretrained(
         cfg.model_name,
         quantization_config=bnb_config,
-        device_map="auto",
-        low_cpu_mem_usage=True,
-        torch_dtype=torch.bfloat16 if cfg.bf16 else torch.float16,
+        **load_kwargs,
     )
+    freeze_vision_encoder(base_model)
     base_model = prepare_model_for_kbit_training(base_model)
     if cfg.gradient_checkpointing:
         base_model.gradient_checkpointing_enable()
@@ -253,11 +317,8 @@ def train_qlora(cfg: QLoRAConfig) -> Path:
         target_modules=list(cfg.target_modules),
     )
     model = get_peft_model(base_model, lora_cfg)
-    optimizer = torch.optim.AdamW(
-        [p for p in model.parameters() if p.requires_grad],
-        lr=cfg.learning_rate,
-        weight_decay=cfg.weight_decay,
-    )
+    freeze_vision_encoder(model)
+    optimizer = build_qlora_optimizer(model, cfg)
 
     train_ds = CarlaEvidenceDataset(cfg.train_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)
     val_ds = CarlaEvidenceDataset(cfg.val_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)

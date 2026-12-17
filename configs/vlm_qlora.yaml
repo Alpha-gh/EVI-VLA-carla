@@ -1,6 +1,6 @@
 # QLoRA Fine-Tuning Configuration (8 GB VRAM Safe Defaults)
 # Use "Qwen/Qwen3-VL-8B-Instruct" on 16 GB+ cloud GPUs (e.g., Kaggle/Colab).
-model_name: "Qwen/Qwen3-VL-4B-Instruct"
+model_name: "Qwen/Qwen3-VL-8B-Instruct"
 train_split: "datasets/splits/train.json"
 val_split: "datasets/splits/val.json"
 output_dir: "checkpoints/qwen3_vl_qlora"
@@ -31,6 +31,7 @@ lora:
     - "down_proj"
 
 training:
+  optim: paged_adamw_8bit
   learning_rate: 1.0e-4
   weight_decay: 0.01
   bf16: true

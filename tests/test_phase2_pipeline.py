@@ -364,8 +364,19 @@ class TestTrainingAndOptunaGate:
     """Task 7 tests: QLoRA dataset contract, 3-trial Optuna dry-run, and multi-seed gate."""
 
     def test_qlora_config_and_dataset_contract(self, tmp_path: Path) -> None:
+        import torch.nn as nn
+        from training.train_vlm_qlora import (
+            build_qlora_load_kwargs,
+            build_qlora_optimizer,
+            freeze_vision_encoder,
+        )
+
         qlora_cfg = load_qlora_config(Path(__file__).resolve().parents[1] / "configs" / "vlm_qlora.yaml")
-        assert qlora_cfg.model_name == "Qwen/Qwen3-VL-4B-Instruct"
+        assert qlora_cfg.model_name in {
+            "Qwen/Qwen3-VL-4B-Instruct",
+            "Qwen/Qwen3-VL-8B-Instruct",
+        }
+        assert qlora_cfg.optim == "paged_adamw_8bit"
         assert qlora_cfg.num_frames_per_clip == 4
         assert qlora_cfg.max_pixels == 200704
         assert qlora_cfg.per_device_train_batch_size == 1
@@ -373,6 +384,28 @@ class TestTrainingAndOptunaGate:
         assert qlora_cfg.gradient_checkpointing is True
         assert qlora_cfg.lora_r == 16
         assert qlora_cfg.lora_alpha == 32
+
+        q_bnb, q_load = build_qlora_load_kwargs(qlora_cfg)
+        assert q_bnb["llm_int8_enable_fp32_cpu_offload"] is True
+        assert q_load["device_map"] == "auto"
+        assert q_load["low_cpu_mem_usage"] is True
+        assert qlora_cfg.max_memory == {0: "6.5GiB", "cpu": "14GiB"}
+
+        class _DummyVLM(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.visual = nn.Linear(4, 4)
+                self.vision_tower = nn.Linear(4, 4)
+                self.language_model = nn.Linear(4, 4)
+
+        dummy = _DummyVLM()
+        frozen_count = freeze_vision_encoder(dummy)
+        assert frozen_count == 4
+        assert all(not p.requires_grad for p in dummy.visual.parameters())
+        assert all(not p.requires_grad for p in dummy.vision_tower.parameters())
+        assert all(p.requires_grad for p in dummy.language_model.parameters())
+        opt = build_qlora_optimizer(dummy, qlora_cfg)
+        assert opt is not None
 
         agent = Qwen3VLAgent()
         bnb_kw, load_kw = agent.build_quantization_and_load_kwargs()
