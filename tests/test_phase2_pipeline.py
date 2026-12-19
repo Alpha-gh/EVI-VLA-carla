@@ -372,10 +372,8 @@ class TestTrainingAndOptunaGate:
         )
 
         qlora_cfg = load_qlora_config(Path(__file__).resolve().parents[1] / "configs" / "vlm_qlora.yaml")
-        assert qlora_cfg.model_name in {
-            "Qwen/Qwen3-VL-4B-Instruct",
-            "Qwen/Qwen3-VL-8B-Instruct",
-        }
+        assert qlora_cfg.model_name == "Qwen/Qwen3-VL-4B-Instruct"
+        assert qlora_cfg.output_dir == "checkpoints/qwen3_vl_4b_qlora_v2"
         assert qlora_cfg.optim == "paged_adamw_8bit"
         assert qlora_cfg.num_frames_per_clip == 4
         assert qlora_cfg.max_pixels == 200704
@@ -444,6 +442,83 @@ class TestTrainingAndOptunaGate:
         assert cam02_target["stance"] == "not_visible"
         assert cam02_target["sensor_status"] == "missing"
         assert cam04_target["stance"] == "not_visible"
+
+    def test_qlora_target_builder_balanced_stances_and_no_empty_box_collapse(
+        self, tmp_path: Path
+    ) -> None:
+        # Positive episode with empty gt_boxes.json + gt_events.json must NOT collapse to not_visible
+        ep_pos = _create_synthetic_episode(
+            tmp_path / "raw", "pos_empty_boxes", "rear_end_collision", 1, drop_cam02=True
+        )
+        (ep_pos / "gt_boxes.json").write_text("[]", encoding="utf-8")
+        (ep_pos / "gt_events.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "frame": 10,
+                        "timestamp": 1.0,
+                        "actor_type": "vehicle.ambulance.ford",
+                        "other_actor_type": "vehicle.tesla.model3",
+                        "impulse_intensity": 9500.0,
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        # Two negative episodes with empty gt_boxes.json -> contradicts
+        ep_neg1 = _create_synthetic_episode(
+            tmp_path / "raw", "neg_nm", "near_miss", 0
+        )
+        (ep_neg1 / "gt_boxes.json").write_text("[]", encoding="utf-8")
+        ep_neg2 = _create_synthetic_episode(
+            tmp_path / "raw", "neg_norm", "normal_traffic", 0
+        )
+        (ep_neg2 / "gt_boxes.json").write_text("[]", encoding="utf-8")
+
+        split_file = tmp_path / "train_bal.json"
+        split_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "episode_id": "pos_empty_boxes",
+                        "episode_dir": str(ep_pos),
+                        "scenario_type": "rear_end_collision",
+                        "label": 1,
+                        "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+                    },
+                    {
+                        "episode_id": "neg_nm",
+                        "episode_dir": str(ep_neg1),
+                        "scenario_type": "near_miss",
+                        "label": 0,
+                        "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+                    },
+                    {
+                        "episode_id": "neg_norm",
+                        "episode_dir": str(ep_neg2),
+                        "scenario_type": "normal_traffic",
+                        "label": 0,
+                        "camera_ids": ["CAM01", "CAM02", "CAM03", "CAM04"],
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        raw_ds = CarlaEvidenceDataset(split_file, num_frames=4, balance_classes=False)
+        assert raw_ds.raw_stance_counts["supports"] == 3
+        assert raw_ds.raw_stance_counts["contradicts"] == 8
+        assert raw_ds.raw_stance_counts["not_visible"] == 1
+        pos_sample = json.loads(raw_ds[0]["target_json"])
+        assert pos_sample["stance"] == "supports"
+        assert "ambulance" in pos_sample["observation"]
+
+        bal_ds = CarlaEvidenceDataset(split_file, num_frames=4, balance_classes=True, seed=42)
+        total = len(bal_ds)
+        assert bal_ds.stance_counts["supports"] == 8
+        assert bal_ds.stance_counts["contradicts"] == 8
+        assert bal_ds.stance_counts["not_visible"] == 4
+        assert total == 20  # 40% / 40% / 20%
 
     def test_qlora_mid_epoch_checkpoint_and_resume_state(self, tmp_path: Path) -> None:
         import torch

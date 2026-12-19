@@ -6,8 +6,11 @@ import argparse
 import csv
 import dataclasses
 import gc
+import hashlib
 import json
 import logging
+import random
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import islice
@@ -96,27 +99,304 @@ def load_qlora_config(config_path: str | Path = "configs/vlm_qlora.yaml") -> QLo
     )
 
 
-class CarlaEvidenceDataset(Dataset[dict[str, Any]]):
-    """Per-camera training/validation dataset pairing 8-frame clips with EvidenceRecord JSON."""
+def _clean_actor_label(actor_type: str) -> str:
+    """Convert CARLA blueprint ID into a concise semantic vehicle/walker noun."""
+    low = actor_type.lower()
+    if "walker." in low or "pedestrian" in low:
+        return "pedestrian"
+    if "ambulance" in low:
+        return "ambulance"
+    if "carlacola" in low or "fuso" in low or "truck" in low:
+        return "truck"
+    if "firetruck" in low:
+        return "firetruck"
+    if "sprinter" in low or "van" in low:
+        return "van"
+    if "taxi" in low:
+        return "taxi"
+    if "police" in low or "cop" in low:
+        return "patrol car"
+    return "sedan"
 
-    def __init__(self, split_path: str | Path, *, num_frames: int = 8, model_name: str = "qwen3-vl-8b") -> None:
+
+def _summarize_gt_events(ep_dir: Path) -> str:
+    """Extract concise actor and impulse summary from `gt_events.json` if present."""
+    events_path = ep_dir / "gt_events.json"
+    if not events_path.is_file():
+        return ""
+    try:
+        events = json.loads(events_path.read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    if not events:
+        return ""
+    strongest = max(events, key=lambda e: float(e.get("impulse_intensity", 0.0)))
+    a1 = _clean_actor_label(str(strongest.get("actor_type", "vehicle")))
+    a2 = _clean_actor_label(str(strongest.get("other_actor_type", "vehicle")))
+    impulse = float(strongest.get("impulse_intensity", 0.0))
+    if impulse > 0.0:
+        return f"collision between {a1} and {a2} (impulse {impulse:.0f} N*s)"
+    return f"contact involving {a1} and {a2}"
+
+
+def _build_varied_observation(
+    *,
+    episode_id: str,
+    cam_id: str,
+    scenario_type: str,
+    stance: str,
+    event_summary: str,
+    sensor_status: str,
+) -> str:
+    """Generate concise, varied descriptions tied to `incident_type` and `gt_events.json`."""
+    idx = int(hashlib.md5(f"{episode_id}:{cam_id}".encode("utf-8")).hexdigest()[:8], 16)
+    if stance == "not_visible":
+        if sensor_status == "missing":
+            return f"{cam_id}: camera feed missing or black; unable to observe junction."
+        return f"{cam_id}: target actors severely occluded or obscured; visibility insufficient."
+
+    if stance == "supports":
+        if event_summary:
+            templates = [
+                f"{cam_id}: {event_summary} observed during {scenario_type} incident.",
+                f"{cam_id}: visual evidence confirms {scenario_type} with {event_summary}.",
+                f"{cam_id}: detected {event_summary} in junction consistent with {scenario_type}.",
+            ]
+        elif scenario_type == "stalled_vehicle":
+            templates = [
+                f"{cam_id}: stationary vehicle blocking active intersection lane with queuing traffic.",
+                f"{cam_id}: stalled vehicle stopped inside junction lane causing upstream buildup.",
+            ]
+        elif scenario_type == "occluded_crash":
+            templates = [
+                f"{cam_id}: impact and abrupt deceleration observed near heavy vehicle in junction.",
+                f"{cam_id}: collision cues visible beside large truck inside intersection.",
+            ]
+        elif scenario_type == "pedestrian_hit":
+            templates = [
+                f"{cam_id}: pedestrian struck by oncoming vehicle at intersection crosswalk.",
+                f"{cam_id}: vehicle-pedestrian collision observed in crosswalk zone.",
+            ]
+        else:
+            templates = [
+                f"{cam_id}: observed {scenario_type} anomaly inside intersection.",
+                f"{cam_id}: visual trajectory confirms {scenario_type} event.",
+            ]
+        return templates[idx % len(templates)]
+
+    # stance == "contradicts" (clear observation showing no incident)
+    if scenario_type == "near_miss":
+        templates = [
+            f"{cam_id}: vehicles execute emergency swerve/braking with zero contact; no collision.",
+            f"{cam_id}: close approach resolved safely without impact in junction.",
+        ]
+    elif scenario_type == "sudden_braking_no_crash":
+        templates = [
+            f"{cam_id}: vehicle brakes sharply at junction and stops cleanly with no collision.",
+            f"{cam_id}: hard deceleration observed with safe separation and zero impact.",
+        ]
+    else:
+        templates = [
+            f"{cam_id}: normal intersection traffic flow with no {scenario_type} observed.",
+            f"{cam_id}: vehicles traverse junction safely without incident.",
+            f"{cam_id}: clear traffic movement; no collision or blockage detected.",
+        ]
+    return templates[idx % len(templates)]
+
+
+def _infer_static_camera_metadata(
+    ep_dir: Path,
+    cam_id: str,
+    scenario_type: str,
+    label: int,
+) -> dict[str, Any]:
+    """Infer stance, sensor_status, and visible boxes quickly from episode manifests."""
+    deg_manifest_path = ep_dir / "degradation_manifest.json"
+    manifest_status = "ok"
+    degradation_name = "clean"
+    if deg_manifest_path.is_file():
+        try:
+            deg_m = json.loads(deg_manifest_path.read_text(encoding="utf-8"))
+            manifest_status = str(deg_m.get("camera_status", {}).get(cam_id, "ok"))
+            degradation_name = str(
+                deg_m.get("weather_preset") or deg_m.get("corruption") or "degraded"
+            )
+        except Exception:
+            pass
+
+    cam_dir = ep_dir / cam_id
+    pngs = sorted(cam_dir.glob("*.png")) if cam_dir.is_dir() else []
+    if not pngs:
+        manifest_status = "missing"
+    elif manifest_status == "ok":
+        # Fast strided check on middle frame so black/dropped feeds without manifest are caught
+        try:
+            with Image.open(pngs[len(pngs) // 2]) as im:
+                import numpy as np
+
+                arr = np.asarray(im.convert("RGB"), dtype=np.float32)[::8, ::8]
+                if float(arr.mean()) < 2.0 and float(arr.std()) < 2.0:
+                    manifest_status = "missing"
+        except Exception:
+            manifest_status = "missing"
+
+    # Extract best frame's visible boxes across gt_boxes.json
+    visible_objs: list[dict[str, Any]] = []
+    all_occluded = False
+    gt_boxes_path = ep_dir / "gt_boxes.json"
+    if gt_boxes_path.is_file():
+        try:
+            gt_frames = json.loads(gt_boxes_path.read_text(encoding="utf-8"))
+        except Exception:
+            gt_frames = []
+        best_vis: list[dict[str, Any]] = []
+        saw_any_box = False
+        for frame_entry in gt_frames:
+            cam_boxes = frame_entry.get("cameras", {}).get(cam_id, [])
+            if cam_boxes:
+                saw_any_box = True
+            frame_vis = [
+                {
+                    "track_id": int(box["track_id"]),
+                    "class": str(box["class"]),
+                    "bbox": [round(float(v), 1) for v in box["bbox"]],
+                }
+                for box in cam_boxes
+                if box.get("visibility", "visible") == "visible"
+            ]
+            if len(frame_vis) > len(best_vis):
+                best_vis = frame_vis
+        visible_objs = best_vis[:8]
+        if saw_any_box and not visible_objs:
+            all_occluded = True
+
+    if manifest_status == "missing" or all_occluded:
+        stance = "not_visible"
+    elif label == 1:
+        stance = "supports"
+    else:
+        stance = "contradicts"
+
+    return {
+        "manifest_status": manifest_status,
+        "degradation_name": degradation_name,
+        "visible_objs": visible_objs,
+        "all_occluded": all_occluded,
+        "stance": stance,
+        "event_summary": _summarize_gt_events(ep_dir),
+    }
+
+
+def _balance_samples_by_stance(
+    samples: list[dict[str, Any]],
+    *,
+    seed: int = 42,
+) -> list[dict[str, Any]]:
+    """Balance samples to ~40% supports / 40% contradicts / 20% not_visible."""
+    by_stance: dict[str, list[dict[str, Any]]] = {
+        "supports": [],
+        "contradicts": [],
+        "not_visible": [],
+    }
+    for s in samples:
+        by_stance[s["stance"]].append(s)
+
+    sup = by_stance["supports"]
+    con = by_stance["contradicts"]
+    nv = by_stance["not_visible"]
+    rng = random.Random(seed)
+
+    # Target equal counts for supports & contradicts (~40% each) and half that for not_visible (~20%)
+    target_major = max(len(sup), len(con), 1)
+    balanced: list[dict[str, Any]] = []
+
+    for bucket in (sup, con):
+        if not bucket:
+            continue
+        if len(bucket) >= target_major:
+            balanced.extend(rng.sample(bucket, target_major))
+        else:
+            reps = (target_major // len(bucket))
+            rem = target_major % len(bucket)
+            balanced.extend(bucket * reps + rng.sample(bucket, rem))
+
+    if nv:
+        target_nv = max(1, int(round(0.5 * target_major)))
+        if len(nv) >= target_nv:
+            balanced.extend(rng.sample(nv, target_nv))
+        else:
+            reps = (target_nv // len(nv))
+            rem = target_nv % len(nv)
+            balanced.extend(nv * reps + rng.sample(nv, rem))
+
+    rng.shuffle(balanced)
+    return balanced
+
+
+def format_stance_distribution(samples: Sequence[dict[str, Any]], label: str) -> str:
+    """Format exact stance counts and percentages for console/log auditing."""
+    counts = Counter(s["stance"] for s in samples)
+    total = max(1, len(samples))
+    return (
+        f"[{label}] Stance distribution (total={len(samples)}): "
+        f"supports={counts['supports']} ({counts['supports'] / total:.1%}), "
+        f"contradicts={counts['contradicts']} ({counts['contradicts'] / total:.1%}), "
+        f"not_visible={counts['not_visible']} ({counts['not_visible'] / total:.1%})"
+    )
+
+
+class CarlaEvidenceDataset(Dataset[dict[str, Any]]):
+    """Per-camera training/validation dataset pairing clips with EvidenceRecord JSON."""
+
+    def __init__(
+        self,
+        split_path: str | Path,
+        *,
+        num_frames: int = 4,
+        model_name: str = "qwen3-vl-4b",
+        balance_classes: bool = False,
+        seed: int = 42,
+    ) -> None:
         self.num_frames = num_frames
         self.model_name = model_name
         episodes = json.loads(Path(split_path).read_text(encoding="utf-8"))
-        self.samples: list[dict[str, Any]] = []
+        raw_samples: list[dict[str, Any]] = []
 
         for ep in episodes:
             ep_dir = Path(ep["episode_dir"])
+            scen_type = str(ep["scenario_type"])
+            label = int(ep["label"])
             for cam_id in ep.get("camera_ids", ["CAM01", "CAM02", "CAM03", "CAM04"]):
-                self.samples.append(
+                cam_str = str(cam_id)
+                meta_info = _infer_static_camera_metadata(
+                    ep_dir, cam_str, scen_type, label
+                )
+                raw_samples.append(
                     {
                         "episode_id": str(ep["episode_id"]),
                         "episode_dir": ep_dir,
-                        "camera_id": str(cam_id),
-                        "scenario_type": str(ep["scenario_type"]),
-                        "label": int(ep["label"]),
+                        "camera_id": cam_str,
+                        "scenario_type": scen_type,
+                        "label": label,
+                        **meta_info,
                     }
                 )
+
+        self.raw_stance_counts = dict(Counter(s["stance"] for s in raw_samples))
+        raw_msg = format_stance_distribution(raw_samples, f"Audit {Path(split_path).name} raw")
+        LOGGER.info(raw_msg)
+        print(raw_msg, flush=True)
+
+        if balance_classes and raw_samples:
+            self.samples = _balance_samples_by_stance(raw_samples, seed=seed)
+            bal_msg = format_stance_distribution(
+                self.samples, f"Audit {Path(split_path).name} balanced"
+            )
+            LOGGER.info(bal_msg)
+            print(bal_msg, flush=True)
+        else:
+            self.samples = raw_samples
+        self.stance_counts = dict(Counter(s["stance"] for s in self.samples))
 
     def __len__(self) -> int:
         return len(self.samples)
@@ -126,36 +406,39 @@ class CarlaEvidenceDataset(Dataset[dict[str, Any]]):
         ep_dir: Path = item["episode_dir"]
         cam_id: str = item["camera_id"]
         frames = sample_uniform_frames(ep_dir / cam_id, num_frames=self.num_frames)
-        quality, sensor_status = compute_clip_quality(frames)
+        quality, computed_status = compute_clip_quality(frames)
 
-        gt_boxes_path = ep_dir / "gt_boxes.json"
-        visible_objs: list[dict[str, Any]] = []
-        if gt_boxes_path.is_file():
-            gt_frames = json.loads(gt_boxes_path.read_text(encoding="utf-8"))
-            if gt_frames:
-                mid = gt_frames[len(gt_frames) // 2]
-                for box in mid.get("cameras", {}).get(cam_id, []):
-                    if box.get("visibility", "visible") == "visible":
-                        visible_objs.append(
-                            {
-                                "track_id": int(box["track_id"]),
-                                "class": str(box["class"]),
-                                "bbox": [round(float(v), 1) for v in box["bbox"]],
-                            }
-                        )
+        # Honor explicit missing status from degradation_manifest or black frames
+        sensor_status = (
+            "missing"
+            if item["manifest_status"] == "missing" or computed_status == "missing"
+            else (
+                "degraded"
+                if item["manifest_status"] == "degraded" or computed_status == "degraded"
+                else "ok"
+            )
+        )
 
-        if sensor_status == "missing" or not visible_objs:
+        # Only assign not_visible for missing feeds, severe visual occlusion/blur, or occluded gt_boxes
+        severe_visual_loss = quality.occlusion >= 0.65 or quality.blur >= 0.85
+        if sensor_status == "missing" or item["all_occluded"] or severe_visual_loss:
             stance = "not_visible"
             conf = 0.0 if sensor_status == "missing" else 0.25
-            obs = f"{cam_id}: target actors occluded or sensor stream unavailable."
         elif item["label"] == 1:
             stance = "supports"
-            conf = 0.90 if sensor_status == "ok" else 0.72
-            obs = f"{cam_id}: observed {item['scenario_type']} in intersection."
+            conf = 0.90 if sensor_status == "ok" else 0.75
         else:
             stance = "contradicts"
-            conf = 0.88 if sensor_status == "ok" else 0.70
-            obs = f"{cam_id}: observed safe traffic without {item['scenario_type']}."
+            conf = 0.88 if sensor_status == "ok" else 0.72
+
+        obs = _build_varied_observation(
+            episode_id=item["episode_id"],
+            cam_id=cam_id,
+            scenario_type=item["scenario_type"],
+            stance=stance,
+            event_summary=item["event_summary"],
+            sensor_status=sensor_status,
+        )
 
         record = EvidenceRecord.model_validate(
             {
@@ -167,7 +450,7 @@ class CarlaEvidenceDataset(Dataset[dict[str, Any]]):
                 "incident_type": item["scenario_type"],
                 "observation": obs,
                 "stance": stance,
-                "objects": visible_objs[:8],
+                "objects": item["visible_objs"],
                 "confidence": conf,
                 "quality": quality.to_dict(),
                 "sensor_status": sensor_status,
@@ -178,6 +461,7 @@ class CarlaEvidenceDataset(Dataset[dict[str, Any]]):
             "frames": frames,
             "camera_id": cam_id,
             "incident_type": item["scenario_type"],
+            "stance": stance,
             "target_json": record.to_json(indent=None, by_alias=True),
         }
 
@@ -416,8 +700,20 @@ def train_qlora(
         )
         optimizer.load_state_dict(opt_state)
 
-    train_ds = CarlaEvidenceDataset(cfg.train_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)
-    val_ds = CarlaEvidenceDataset(cfg.val_split, num_frames=cfg.num_frames_per_clip, model_name=cfg.model_name)
+    train_ds = CarlaEvidenceDataset(
+        cfg.train_split,
+        num_frames=cfg.num_frames_per_clip,
+        model_name=cfg.model_name,
+        balance_classes=True,
+        seed=cfg.seed,
+    )
+    val_ds = CarlaEvidenceDataset(
+        cfg.val_split,
+        num_frames=cfg.num_frames_per_clip,
+        model_name=cfg.model_name,
+        balance_classes=False,
+        seed=cfg.seed,
+    )
 
     log_dir = Path(cfg.log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
