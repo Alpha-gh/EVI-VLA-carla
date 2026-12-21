@@ -594,12 +594,15 @@ class TestTrainingAndOptunaGate:
             n_trials=3,
             epochs=6,
             target_max_uar=0.05,
+            target_min_coverage=0.70,
             storage_url=f"sqlite:///{db_path.as_posix()}",
             study_name="test_gate_study",
             best_params_out=best_out,
             seed=42,
         )
         assert study_res["n_trials"] == 3
+        assert study_res["target_min_coverage"] == pytest.approx(0.70)
+        assert study_res["data_source"] == "real_evidence"
         assert best_out.is_file()
         assert db_path.is_file()
 
@@ -619,3 +622,87 @@ class TestTrainingAndOptunaGate:
         assert "unsafe_action_rate" in report["test_summary_mean_std"]
         assert (tmp_path / "ckpts" / "gate_seed_42.pt").is_file()
         assert (tmp_path / "ckpts" / "gate_seed_43.pt").is_file()
+
+    def test_load_gate_samples_uses_real_evidence_and_blocks_silent_oracle(
+        self, tmp_path: Path
+    ) -> None:
+        from evidence.schema import EvidenceRecord, save_evidence_jsonl
+        from training.tune_action_gate_optuna import load_gate_samples_from_split
+
+        policy_cfg = Path(__file__).resolve().parents[1] / "configs" / "action_policy.yaml"
+        split_file = tmp_path / "val.json"
+        split_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "episode_id": "ep_real_01",
+                        "scenario_type": "rear_end_collision",
+                        "label": 1,
+                        "is_degraded": False,
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        ev_file = tmp_path / "val_evidence.jsonl"
+        recs = [
+            EvidenceRecord(
+                incident_id="ep_real_01",
+                dataset="carla",
+                camera_id="CAM01",
+                t_start=0.0,
+                t_end=8.0,
+                incident_type="rear_end_collision",
+                observation="clear impact",
+                stance="supports",
+                objects=[],
+                confidence=0.90,
+                quality=QualityMetrics(blur=0.10, occlusion=0.05),
+                sensor_status="ok",
+                model="qwen3-vl-4b",
+            ),
+            EvidenceRecord(
+                incident_id="ep_real_01",
+                dataset="carla",
+                camera_id="CAM02",
+                t_start=0.0,
+                t_end=8.0,
+                incident_type="rear_end_collision",
+                observation="looks clear",
+                stance="contradicts",
+                objects=[],
+                confidence=0.60,
+                quality=QualityMetrics(blur=0.20, occlusion=0.10),
+                sensor_status="ok",
+                model="qwen3-vl-4b",
+            ),
+        ]
+        save_evidence_jsonl(recs, ev_file)
+
+        samples = load_gate_samples_from_split(
+            split_file, evidence_jsonl=ev_file, policy_config_path=policy_cfg
+        )
+        assert len(samples) == 1
+        # Reliability-weighted p must reflect real records (not hardcoded 0.85 oracle)
+        assert samples[0].p_incident != pytest.approx(0.85)
+        assert 0.5 < samples[0].p_incident < 0.8
+
+        # Missing episode in provided evidence file must fail loudly (no silent oracle leak)
+        split_file_missing = tmp_path / "val_missing.json"
+        split_file_missing.write_text(
+            json.dumps(
+                [
+                    {
+                        "episode_id": "ep_not_in_jsonl",
+                        "scenario_type": "rear_end_collision",
+                        "label": 1,
+                        "is_degraded": False,
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="Refusing silent oracle fallback"):
+            load_gate_samples_from_split(
+                split_file_missing, evidence_jsonl=ev_file, policy_config_path=policy_cfg
+            )

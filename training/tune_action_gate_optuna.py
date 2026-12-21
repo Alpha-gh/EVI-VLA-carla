@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -26,6 +27,8 @@ from evaluation.metrics import (
     compute_unsafe_action_rate,
 )
 from evidence.schema import EvidenceRecord, load_evidence_jsonl
+
+LOGGER = logging.getLogger("evi_vla.tune_action_gate_optuna")
 
 GATE_CLASSES: tuple[str, ...] = (
     "ACT",
@@ -185,21 +188,93 @@ def generate_synthetic_gate_samples(
     return samples
 
 
+def fuse_episode_evidence(records: Sequence[EvidenceRecord]) -> dict[str, float | int]:
+    """Fuse per-camera `EvidenceRecord`s into reliability-weighted `(p, u)` and topology features."""
+    k_sup = sum(1 for r in records if r.stance == "supports")
+    k_con = sum(1 for r in records if r.stance == "contradicts")
+    k_nv = sum(1 for r in records if r.stance == "not_visible")
+    active = [r for r in records if r.sensor_status != "missing"]
+    mean_blur = float(np.mean([r.quality.blur for r in active])) if active else 1.0
+    mean_occ = float(np.mean([r.quality.occlusion for r in active])) if active else 1.0
+
+    visible = [r for r in records if r.stance != "not_visible"]
+    if not visible:
+        return {
+            "k_supports": k_sup,
+            "k_contradicts": k_con,
+            "k_not_visible": k_nv,
+            "mean_blur": mean_blur,
+            "mean_occlusion": mean_occ,
+            "p_incident": 0.5,
+            "uncertainty": 1.0,
+        }
+
+    sup_weight = 0.0
+    con_weight = 0.0
+    vis_confs: list[float] = []
+    for r in visible:
+        q_score = max(0.1, 1.0 - 0.5 * (r.quality.blur + r.quality.occlusion))
+        status_scale = 0.5 if r.sensor_status == "degraded" else 1.0
+        w = max(0.05, float(r.confidence) * q_score * status_scale)
+        vis_confs.append(float(r.confidence))
+        if r.stance == "supports":
+            sup_weight += w
+        else:
+            con_weight += w
+
+    total_w = sup_weight + con_weight
+    p = float(sup_weight / total_w) if total_w > 0.0 else 0.5
+    disagreement = 1.0 - abs(2.0 * p - 1.0)
+    mean_conf = float(np.mean(vis_confs)) if vis_confs else 0.0
+    missing_ratio = float(k_nv / max(1, len(records)))
+    u = float(np.clip(0.5 * disagreement + 0.3 * (1.0 - mean_conf) + 0.2 * missing_ratio, 0.0, 1.0))
+
+    return {
+        "k_supports": k_sup,
+        "k_contradicts": k_con,
+        "k_not_visible": k_nv,
+        "mean_blur": mean_blur,
+        "mean_occlusion": mean_occ,
+        "p_incident": p,
+        "uncertainty": u,
+    }
+
+
 def load_gate_samples_from_split(
     split_path: str | Path,
     *,
     evidence_jsonl: str | Path | None = None,
     policy_config_path: str | Path = "configs/action_policy.yaml",
+    strict_evidence: bool = True,
 ) -> list[GateSample]:
-    """Construct `GateSample` list from a split JSON and optional `EvidenceRecord` JSONL."""
+    """Construct `GateSample` list from a split JSON and `EvidenceRecord` JSONL.
+
+    When `evidence_jsonl` is provided, every episode in `split_path` must be
+    present unless `strict_evidence=False` (preventing silent oracle leakage).
+    When `evidence_jsonl` is `None`, falls back to synthetic oracle values and
+    emits a loud warning.
+    """
     episodes = json.loads(Path(split_path).read_text(encoding="utf-8"))
     by_incident: dict[str, list[EvidenceRecord]] = {}
-    if evidence_jsonl is not None and Path(evidence_jsonl).is_file():
-        for rec in load_evidence_jsonl(evidence_jsonl):
+    has_evidence_file = evidence_jsonl is not None
+    if has_evidence_file:
+        ev_path = Path(evidence_jsonl)  # type: ignore[arg-type]
+        if not ev_path.is_file():
+            raise FileNotFoundError(f"Evidence JSONL not found: {ev_path}")
+        for rec in load_evidence_jsonl(ev_path):
             by_incident.setdefault(rec.incident_id, []).append(rec)
+    else:
+        warning_msg = (
+            f"[WARNING] No evidence JSONL provided for {split_path}; "
+            "falling back to ORACLE (label-derived) p/u values! "
+            "Pass --train-evidence / --val-evidence / --test-evidence for real VLM evaluation."
+        )
+        LOGGER.warning(warning_msg)
+        print(warning_msg, flush=True)
 
     gate = CostSensitiveActionGate(load_action_policy_config(policy_config_path))
     samples: list[GateSample] = []
+    missing_episodes: list[str] = []
 
     for idx, ep in enumerate(episodes):
         ep_id = str(ep["episode_id"])
@@ -208,16 +283,18 @@ def load_gate_samples_from_split(
         recs = by_incident.get(ep_id, [])
 
         if recs:
-            k_sup = sum(1 for r in recs if r.stance == "supports")
-            k_con = sum(1 for r in recs if r.stance == "contradicts")
-            k_nv = sum(1 for r in recs if r.stance == "not_visible")
-            active = [r for r in recs if r.sensor_status != "missing"]
-            mean_blur = float(np.mean([r.quality.blur for r in active])) if active else 1.0
-            mean_occ = float(np.mean([r.quality.occlusion for r in active])) if active else 1.0
-            vis = [r for r in recs if r.stance != "not_visible"]
-            p = float(k_sup / len(vis)) if vis else 0.5
-            u = 1.0 - abs(2.0 * p - 1.0) if vis else 1.0
+            fused = fuse_episode_evidence(recs)
+            k_sup = int(fused["k_supports"])
+            k_con = int(fused["k_contradicts"])
+            k_nv = int(fused["k_not_visible"])
+            mean_blur = float(fused["mean_blur"])
+            mean_occ = float(fused["mean_occlusion"])
+            p = float(fused["p_incident"])
+            u = float(fused["uncertainty"])
         else:
+            if has_evidence_file and strict_evidence:
+                missing_episodes.append(ep_id)
+                continue
             k_sup = 2 if y_true == 1 else 0
             k_con = 0 if y_true == 1 else 2
             k_nv = 2
@@ -257,6 +334,13 @@ def load_gate_samples_from_split(
                 uncertainty=u,
                 proposed_action=tier,
             )
+        )
+
+    if missing_episodes:
+        preview = ", ".join(missing_episodes[:5])
+        raise ValueError(
+            f"{len(missing_episodes)} episode(s) in {split_path} are missing from "
+            f"{evidence_jsonl} (e.g., {preview}). Refusing silent oracle fallback."
         )
     return samples
 
@@ -334,6 +418,10 @@ def train_gate_once(
     epochs: int = 25,
     seed: int = 42,
     trial: optuna.Trial | None = None,
+    target_max_uar: float = 0.05,
+    target_min_coverage: float = 0.70,
+    penalty_weight: float = 5.0,
+    coverage_penalty_weight: float = 5.0,
 ) -> tuple[LearnedActionGate, dict[str, float]]:
     """Train one `LearnedActionGate` instance and return `(model, val_metrics)`."""
     torch.manual_seed(seed)
@@ -360,7 +448,9 @@ def train_gate_once(
 
         if trial is not None and (epoch % 5 == 0 or epoch == epochs):
             metrics = evaluate_gate_model(model, val_samples, abstain_threshold=abstain_threshold)
-            trial.report(metrics["auc_rc"], step=epoch)
+            uar_pen = penalty_weight * max(0.0, metrics["unsafe_action_rate"] - target_max_uar)
+            cov_pen = coverage_penalty_weight * max(0.0, target_min_coverage - metrics["coverage"])
+            trial.report(float(metrics["auc_rc"] + uar_pen + cov_pen), step=epoch)
             if trial.should_prune():
                 raise optuna.TrialPruned()
             best_metrics = metrics
@@ -377,13 +467,20 @@ def run_optuna_study(
     n_trials: int = 30,
     epochs: int = 25,
     target_max_uar: float = 0.05,
+    target_min_coverage: float = 0.70,
     penalty_weight: float = 5.0,
+    coverage_penalty_weight: float = 5.0,
     storage_url: str = "sqlite:///experiments/optuna_studies.db",
     study_name: str = "evi_vla_action_gate",
     best_params_out: str | Path = "experiments/best_gate_params.json",
+    data_source: str = "real_evidence",
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Run Optuna hyperparameter tuning strictly on validation data."""
+    """Run Optuna hyperparameter tuning strictly on validation data.
+
+    Minimizes `auc_rc` with explicit penalties for exceeding `target_max_uar`
+    and falling below `target_min_coverage` (preventing abstention collapse).
+    """
     if storage_url.startswith("sqlite:///"):
         db_file = Path(storage_url.replace("sqlite:///", "", 1))
         db_file.parent.mkdir(parents=True, exist_ok=True)
@@ -391,11 +488,11 @@ def run_optuna_study(
     def objective(trial: optuna.Trial) -> float:
         hidden_dim = trial.suggest_categorical("hidden_dim", [32, 64, 128])
         dropout = trial.suggest_float("dropout", 0.0, 0.35)
-        lr = trial.suggest_float("lr", 1e-4, 5e-3, log=True)
+        lr = trial.suggest_float("lr", 5e-4, 5e-3, log=True)
         focal_gamma = trial.suggest_float("focal_gamma", 0.5, 3.0)
         class_weight_act = trial.suggest_float("class_weight_act", 0.8, 3.0)
         class_weight_no_action = trial.suggest_float("class_weight_no_action", 0.8, 2.5)
-        abstain_threshold = trial.suggest_float("abstain_threshold", 0.25, 0.65)
+        abstain_threshold = trial.suggest_float("abstain_threshold", 0.35, 0.80)
 
         _, val_metrics = train_gate_once(
             train_samples,
@@ -410,11 +507,19 @@ def run_optuna_study(
             epochs=epochs,
             seed=seed,
             trial=trial,
+            target_max_uar=target_max_uar,
+            target_min_coverage=target_min_coverage,
+            penalty_weight=penalty_weight,
+            coverage_penalty_weight=coverage_penalty_weight,
         )
         uar = val_metrics["unsafe_action_rate"]
-        penalty = penalty_weight * max(0.0, uar - target_max_uar)
+        cov = val_metrics["coverage"]
+        uar_penalty = penalty_weight * max(0.0, uar - target_max_uar)
+        cov_penalty = coverage_penalty_weight * max(0.0, target_min_coverage - cov)
         trial.set_user_attr("val_metrics", val_metrics)
-        return float(val_metrics["auc_rc"] + penalty)
+        trial.set_user_attr("uar_penalty", float(uar_penalty))
+        trial.set_user_attr("coverage_penalty", float(cov_penalty))
+        return float(val_metrics["auc_rc"] + uar_penalty + cov_penalty)
 
     study = optuna.create_study(
         study_name=study_name,
@@ -427,13 +532,23 @@ def run_optuna_study(
     study.optimize(objective, n_trials=n_trials)
 
     best_trial = study.best_trial
+    best_val_metrics = best_trial.user_attrs.get("val_metrics", {})
+    if best_val_metrics and best_val_metrics.get("coverage", 0.0) < target_min_coverage:
+        LOGGER.warning(
+            "Best Optuna trial achieved coverage=%.3f below target_min_coverage=%.3f.",
+            best_val_metrics.get("coverage", 0.0),
+            target_min_coverage,
+        )
+
     result = {
         "study_name": study_name,
+        "data_source": data_source,
         "n_trials": len(study.trials),
         "target_max_unsafe_action_rate": target_max_uar,
+        "target_min_coverage": target_min_coverage,
         "best_objective_value": float(best_trial.value),
         "best_params": dict(best_trial.params),
-        "best_val_metrics": best_trial.user_attrs.get("val_metrics", {}),
+        "best_val_metrics": best_val_metrics,
     }
     out_path = Path(best_params_out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -443,32 +558,66 @@ def run_optuna_study(
 
 def main(argv: Sequence[str] | None = None) -> None:
     """CLI entrypoint for Optuna tuning of `LearnedActionGate` on validation split."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     parser = argparse.ArgumentParser(
         description="Tune LearnedActionGate hyperparameters on val split with Optuna."
     )
     parser.add_argument("--train-split", default="datasets/splits/train.json")
     parser.add_argument("--val-split", default="datasets/splits/val.json")
-    parser.add_argument("--evidence-jsonl", default=None, help="Optional EvidenceRecord JSONL.")
+    parser.add_argument(
+        "--train-evidence",
+        default=None,
+        help="Path to real VLM EvidenceRecord JSONL for the training split.",
+    )
+    parser.add_argument(
+        "--val-evidence",
+        default=None,
+        help="Path to real VLM EvidenceRecord JSONL for the validation split.",
+    )
+    parser.add_argument(
+        "--evidence-jsonl",
+        default=None,
+        help="Legacy shared EvidenceRecord JSONL fallback (used if --train/--val-evidence omitted).",
+    )
     parser.add_argument("--n-trials", type=int, default=30)
     parser.add_argument("--epochs", type=int, default=25)
     parser.add_argument("--target-max-uar", type=float, default=0.05)
+    parser.add_argument(
+        "--target-min-coverage",
+        type=float,
+        default=0.70,
+        help="Minimum validation coverage enforced via Optuna penalty (default: 0.70).",
+    )
+    parser.add_argument(
+        "--coverage-penalty-weight",
+        type=float,
+        default=5.0,
+        help="Penalty multiplier for coverage below --target-min-coverage (default: 5.0).",
+    )
     parser.add_argument("--storage", default="sqlite:///experiments/optuna_studies.db")
     parser.add_argument("--study-name", default="evi_vla_action_gate")
     parser.add_argument("--out", default="experiments/best_gate_params.json")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args(argv)
 
-    train_samples = load_gate_samples_from_split(args.train_split, evidence_jsonl=args.evidence_jsonl)
-    val_samples = load_gate_samples_from_split(args.val_split, evidence_jsonl=args.evidence_jsonl)
+    train_ev = args.train_evidence or args.evidence_jsonl
+    val_ev = args.val_evidence or args.evidence_jsonl
+    data_source = "real_evidence" if (train_ev and val_ev) else "oracle_fallback"
+
+    train_samples = load_gate_samples_from_split(args.train_split, evidence_jsonl=train_ev)
+    val_samples = load_gate_samples_from_split(args.val_split, evidence_jsonl=val_ev)
     res = run_optuna_study(
         train_samples,
         val_samples,
         n_trials=args.n_trials,
         epochs=args.epochs,
         target_max_uar=args.target_max_uar,
+        target_min_coverage=args.target_min_coverage,
+        coverage_penalty_weight=args.coverage_penalty_weight,
         storage_url=args.storage,
         study_name=args.study_name,
         best_params_out=args.out,
+        data_source=data_source,
         seed=args.seed,
     )
     print(json.dumps(res, indent=2))

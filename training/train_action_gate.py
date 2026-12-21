@@ -98,6 +98,7 @@ def train_multiseed_gate(
     checkpoint_dir: str | Path = "checkpoints/action_gate",
     test_samples: Sequence[GateSample] | None = None,
     eval_test: bool = False,
+    data_source: str = "real_evidence",
     results_out: str | Path = "results/action_gate_results.json",
 ) -> dict[str, Any]:
     """Train `LearnedActionGate` across multiple seeds and optionally evaluate on test."""
@@ -136,6 +137,7 @@ def train_multiseed_gate(
     }
 
     report: dict[str, Any] = {
+        "data_source": data_source,
         "seeds": list(seeds),
         "best_params": best_params,
         "val_summary_mean_std": val_summary,
@@ -174,7 +176,26 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--train-split", default="datasets/splits/train.json")
     parser.add_argument("--val-split", default="datasets/splits/val.json")
     parser.add_argument("--test-split", default="datasets/splits/test.json")
-    parser.add_argument("--evidence-jsonl", default=None)
+    parser.add_argument(
+        "--train-evidence",
+        default=None,
+        help="Path to real VLM EvidenceRecord JSONL for the training split.",
+    )
+    parser.add_argument(
+        "--val-evidence",
+        default=None,
+        help="Path to real VLM EvidenceRecord JSONL for the validation split.",
+    )
+    parser.add_argument(
+        "--test-evidence",
+        default=None,
+        help="Path to real VLM EvidenceRecord JSONL for the test split.",
+    )
+    parser.add_argument(
+        "--evidence-jsonl",
+        default=None,
+        help="Legacy shared EvidenceRecord JSONL fallback (used if per-split flags omitted).",
+    )
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--checkpoint-dir", default="checkpoints/action_gate")
@@ -185,10 +206,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     params_payload = json.loads(Path(args.params).read_text(encoding="utf-8"))
     best_params = params_payload.get("best_params", params_payload)
 
-    train_samples = load_gate_samples_from_split(args.train_split, evidence_jsonl=args.evidence_jsonl)
-    val_samples = load_gate_samples_from_split(args.val_split, evidence_jsonl=args.evidence_jsonl)
+    train_ev = args.train_evidence or args.evidence_jsonl
+    val_ev = args.val_evidence or args.evidence_jsonl
+    test_ev = args.test_evidence or args.evidence_jsonl
+    if train_ev and val_ev and (not args.eval_test or test_ev):
+        data_source = "real_evidence"
+    elif train_ev or val_ev or test_ev:
+        data_source = "mixed_real_and_oracle_fallback"
+    else:
+        data_source = "oracle_fallback"
+
+    train_samples = load_gate_samples_from_split(args.train_split, evidence_jsonl=train_ev)
+    val_samples = load_gate_samples_from_split(args.val_split, evidence_jsonl=val_ev)
     test_samples = (
-        load_gate_samples_from_split(args.test_split, evidence_jsonl=args.evidence_jsonl)
+        load_gate_samples_from_split(args.test_split, evidence_jsonl=test_ev)
         if args.eval_test
         else None
     )
@@ -202,6 +233,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         checkpoint_dir=args.checkpoint_dir,
         test_samples=test_samples,
         eval_test=args.eval_test,
+        data_source=data_source,
         results_out=args.out,
     )
     print(json.dumps(report, indent=2))
