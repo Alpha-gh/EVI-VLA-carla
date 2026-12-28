@@ -1,0 +1,24 @@
+{
+  "study_name": "evi_vla_action_gate_pre_merge_fresh",
+  "data_source": "real_evidence",
+  "n_trials": 50,
+  "target_max_unsafe_action_rate": 0.05,
+  "target_min_coverage": 0.7,
+  "best_objective_value": 0.9129398706193765,
+  "best_params": {
+    "hidden_dim": 128,
+    "dropout": 0.06154615137339548,
+    "lr": 0.0014510971679384714,
+    "focal_gamma": 1.8835218814153925,
+    "class_weight_act": 1.4867776911105663,
+    "class_weight_no_action": 1.4789169643403588,
+    "abstain_threshold": 0.37706752546227984
+  },
+  "best_val_metrics": {
+    "gate_accuracy": 1.0,
+    "coverage": 0.7538461538461538,
+    "selective_risk": 0.2653061224489796,
+    "auc_rc": 0.16293987061937637,
+    "unsafe_action_rate": 0.2
+  }
+}
