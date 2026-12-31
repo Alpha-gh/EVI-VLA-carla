@@ -1,0 +1,553 @@
+{
+  "val_reid_hubness": {
+    "clean": {
+      "avg_veh_trk": 17.13,
+      "all_pair_mean_cos": 0.4069,
+      "frac_pairs_ge_070": 0.0785,
+      "centroid_mean_cos": 0.603
+    },
+    "clear_noon": {
+      "avg_veh_trk": 17.57,
+      "all_pair_mean_cos": 0.4002,
+      "frac_pairs_ge_070": 0.0712,
+      "centroid_mean_cos": 0.625
+    },
+    "dense_fog": {
+      "avg_veh_trk": 29.57,
+      "all_pair_mean_cos": 0.4239,
+      "frac_pairs_ge_070": 0.0492,
+      "centroid_mean_cos": 0.6206
+    },
+    "frame_drop_30pct": {
+      "avg_veh_trk": 16.43,
+      "all_pair_mean_cos": 0.3999,
+      "frac_pairs_ge_070": 0.0606,
+      "centroid_mean_cos": 0.6074
+    },
+    "heavy_rain": {
+      "avg_veh_trk": 22.86,
+      "all_pair_mean_cos": 0.4529,
+      "frac_pairs_ge_070": 0.1012,
+      "centroid_mean_cos": 0.6377
+    },
+    "motion_blur": {
+      "avg_veh_trk": 13.29,
+      "all_pair_mean_cos": 0.5613,
+      "frac_pairs_ge_070": 0.2317,
+      "centroid_mean_cos": 0.7249
+    },
+    "night": {
+      "avg_veh_trk": 17.57,
+      "all_pair_mean_cos": 0.5358,
+      "frac_pairs_ge_070": 0.1826,
+      "centroid_mean_cos": 0.7445
+    },
+    "single_camera_dropout": {
+      "avg_veh_trk": 14.75,
+      "all_pair_mean_cos": 0.3753,
+      "frac_pairs_ge_070": 0.0477,
+      "centroid_mean_cos": 0.5997
+    }
+  },
+  "test_h5_ablation": {
+    "LOG_FOR_REVIEW": {
+      "NoAbstention (flat)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1294,
+        "uar": 0.1294,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 11,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.129,
+        "decisions": {
+          "ACT": 69,
+          "NO_ACTION": 16
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "GlobalThresh (flat)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1176,
+        "uar": 0.1176,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.118,
+        "decisions": {
+          "ACT": 68,
+          "NO_ACTION": 17
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "AdaptiveUnc (flat)": {
+        "n": 85,
+        "coverage": 0.9882,
+        "selective_risk": 0.119,
+        "uar": 0.1176,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.118,
+        "decisions": {
+          "ACT": 68,
+          "ABSTAIN": 1,
+          "NO_ACTION": 16
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "ActionGate (flat)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.071,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "ActionGate (ReID graph)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0673,
+        "brier": 0.1073,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.071,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 226,
+        "reid_conflict_edges": 20
+      },
+      "ActionGate (ReID qual-gated)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0674,
+        "brier": 0.1077,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.071,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 153,
+        "reid_conflict_edges": 11
+      }
+    },
+    "TRAFFIC_OPERATOR_ALERT": {
+      "NoAbstention (flat)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1294,
+        "uar": 0.1294,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 11,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.129,
+        "decisions": {
+          "ACT": 69,
+          "NO_ACTION": 16
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "GlobalThresh (flat)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1176,
+        "uar": 0.1176,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.118,
+        "decisions": {
+          "ACT": 68,
+          "NO_ACTION": 17
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "AdaptiveUnc (flat)": {
+        "n": 85,
+        "coverage": 0.9882,
+        "selective_risk": 0.119,
+        "uar": 0.1176,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.118,
+        "decisions": {
+          "ACT": 68,
+          "ABSTAIN": 1,
+          "NO_ACTION": 16
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "ActionGate (flat)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0671,
+        "brier": 0.1072,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.071,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "ActionGate (ReID graph)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0659,
+        "brier": 0.1073,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.071,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 226,
+        "reid_conflict_edges": 20
+      },
+      "ActionGate (ReID qual-gated)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0662,
+        "brier": 0.1077,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.071,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 153,
+        "reid_conflict_edges": 11
+      }
+    },
+    "REQUEST_EMERGENCY_RESPONSE": {
+      "NoAbstention (flat)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1294,
+        "uar": 0.1294,
+        "auc_rc": 0.0676,
+        "brier": 0.1072,
+        "fp_accepted": 11,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.518,
+        "decisions": {
+          "ACT": 69,
+          "NO_ACTION": 16
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "GlobalThresh (flat)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1176,
+        "uar": 0.1176,
+        "auc_rc": 0.0676,
+        "brier": 0.1072,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.471,
+        "decisions": {
+          "ACT": 68,
+          "NO_ACTION": 17
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "AdaptiveUnc (flat)": {
+        "n": 85,
+        "coverage": 0.9882,
+        "selective_risk": 0.119,
+        "uar": 0.1176,
+        "auc_rc": 0.0676,
+        "brier": 0.1072,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.471,
+        "decisions": {
+          "ACT": 68,
+          "ABSTAIN": 1,
+          "NO_ACTION": 16
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "ActionGate (flat)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0676,
+        "brier": 0.1072,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.282,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 0,
+        "reid_conflict_edges": 0
+      },
+      "ActionGate (ReID graph)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0662,
+        "brier": 0.1073,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.282,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 226,
+        "reid_conflict_edges": 20
+      },
+      "ActionGate (ReID qual-gated)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0667,
+        "brier": 0.1077,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.282,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        },
+        "reid_agree_edges": 153,
+        "reid_conflict_edges": 11
+      }
+    }
+  },
+  "test_camera_ablation_high_tier": {
+    "1_cam": {
+      "coverage": 0.2177,
+      "selective_risk": 0.0953,
+      "uar": 0.0235,
+      "auc_rc": 0.0937,
+      "brier": 0.1566
+    },
+    "2_cam": {
+      "coverage": 0.7019,
+      "selective_risk": 0.1032,
+      "uar": 0.0725,
+      "auc_rc": 0.0655,
+      "brier": 0.1208
+    },
+    "3_cam": {
+      "coverage": 0.8235,
+      "selective_risk": 0.0927,
+      "uar": 0.0765,
+      "auc_rc": 0.0642,
+      "brier": 0.1105
+    },
+    "4_cam": {
+      "coverage": 0.8235,
+      "selective_risk": 0.0857,
+      "uar": 0.0706,
+      "auc_rc": 0.0667,
+      "brier": 0.1077
+    }
+  },
+  "test_degradation_high_tier": {
+    "clean": {
+      "n": 15,
+      "coverage": 0.7333,
+      "selective_risk": 0.0909,
+      "uar": 0.0667,
+      "auc_rc": 0.1089,
+      "brier": 0.1711,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.267,
+      "decisions": {
+        "HUMAN_REVIEW": 4,
+        "NO_ACTION": 1,
+        "ACT": 10
+      },
+      "reid_agree_edges": 35,
+      "reid_conflict_edges": 5
+    },
+    "clear_noon": {
+      "n": 10,
+      "coverage": 0.9,
+      "selective_risk": 0.1111,
+      "uar": 0.1,
+      "auc_rc": 0.0429,
+      "brier": 0.1035,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "HUMAN_REVIEW": 1,
+        "ACT": 7
+      },
+      "reid_agree_edges": 28,
+      "reid_conflict_edges": 2
+    },
+    "dense_fog": {
+      "n": 10,
+      "coverage": 1.0,
+      "selective_risk": 0.1,
+      "uar": 0.1,
+      "auc_rc": 0.0429,
+      "brier": 0.1,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 8
+      },
+      "reid_agree_edges": 36,
+      "reid_conflict_edges": 0
+    },
+    "frame_drop_30pct": {
+      "n": 10,
+      "coverage": 0.8,
+      "selective_risk": 0.0,
+      "uar": 0.0,
+      "auc_rc": 0.0161,
+      "brier": 0.0666,
+      "fp_accepted": 0,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.0,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 6,
+        "HUMAN_REVIEW": 2
+      },
+      "reid_agree_edges": 0,
+      "reid_conflict_edges": 0
+    },
+    "heavy_rain": {
+      "n": 10,
+      "coverage": 0.9,
+      "selective_risk": 0.1111,
+      "uar": 0.1,
+      "auc_rc": 0.0846,
+      "brier": 0.1046,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 7,
+        "HUMAN_REVIEW": 1
+      },
+      "reid_agree_edges": 19,
+      "reid_conflict_edges": 2
+    },
+    "motion_blur": {
+      "n": 10,
+      "coverage": 0.8,
+      "selective_risk": 0.125,
+      "uar": 0.1,
+      "auc_rc": 0.159,
+      "brier": 0.1166,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "HUMAN_REVIEW": 2,
+        "ACT": 6
+      },
+      "reid_agree_edges": 0,
+      "reid_conflict_edges": 0
+    },
+    "night": {
+      "n": 10,
+      "coverage": 0.7,
+      "selective_risk": 0.1429,
+      "uar": 0.1,
+      "auc_rc": 0.0161,
+      "brier": 0.103,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 5,
+        "HUMAN_REVIEW": 3
+      },
+      "reid_agree_edges": 26,
+      "reid_conflict_edges": 0
+    },
+    "single_camera_dropout": {
+      "n": 10,
+      "coverage": 0.8,
+      "selective_risk": 0.0,
+      "uar": 0.0,
+      "auc_rc": 0.0,
+      "brier": 0.0646,
+      "fp_accepted": 0,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.0,
+      "decisions": {
+        "NO_ACTION": 1,
+        "HUMAN_REVIEW": 2,
+        "ACT": 7
+      },
+      "reid_agree_edges": 9,
+      "reid_conflict_edges": 2
+    }
+  }
+}

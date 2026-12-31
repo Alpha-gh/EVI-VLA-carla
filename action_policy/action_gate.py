@@ -160,9 +160,13 @@ class CostSensitiveActionGate:
                 breakdown[str(key)] = float(val)
 
         # Branch 1: Active high-confidence cross-camera conflict -> HUMAN_REVIEW
-        has_conflict = k_contradicts >= self.config.conflict_min_contradicts and (
-            contradict_confidence is None
-            or contradict_confidence >= self.config.conflict_high_conf_threshold
+        has_conflict = (
+            k_supports >= 1
+            and k_contradicts >= self.config.conflict_min_contradicts
+            and (
+                contradict_confidence is None
+                or contradict_confidence >= self.config.conflict_high_conf_threshold
+            )
         )
         if has_conflict:
             conf_note = (
