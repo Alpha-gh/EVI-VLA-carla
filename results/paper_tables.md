@@ -31,3 +31,5 @@
 | motion_blur | 10 | 0.800 | 0.125 | 0.100 | 0.158 | 0.117 | `{'NO_ACTION': 2, 'HUMAN_REVIEW': 2, 'ACT': 6}` |
 | night | 10 | 0.700 | 0.143 | 0.100 | 0.133 | 0.104 | `{'NO_ACTION': 2, 'ACT': 5, 'HUMAN_REVIEW': 3}` |
 | single_camera_dropout | 10 | 0.800 | 0.000 | 0.000 | 0.104 | 0.065 | `{'NO_ACTION': 1, 'HUMAN_REVIEW': 2, 'ACT': 7}` |
+
+*Note: `clear_noon` (`n=10`, 7 pos / 3 neg) is the scenario-matched control shared across all six degraded buckets; `clean` (`n=15`, 9 pos / 6 neg) uniquely includes 2 `near_miss` hard negatives and 2 `rear_end_collision` positives.*
