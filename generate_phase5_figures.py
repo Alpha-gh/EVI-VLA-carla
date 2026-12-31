@@ -109,7 +109,7 @@ def main() -> None:
         f0 = fuse_evidence(ft_ev[ep], [], mode="flat")
         p_flat.append(f0["p"]); u_flat.append(f0["u"])
         clean_prs = [pr for pr in ctr_matches.get(ep, []) if not pr["touches_degraded"]]
-        f1 = fuse_evidence(ft_ev[ep], clean_prs, mode="reid_graph", sim_thresh=ctr_thr)
+        f1 = fuse_evidence(ft_ev[ep], clean_prs, mode="reid_graph", alpha=0.5, conflict_penalty=0.25, sim_thresh=ctr_thr)
         p_reid.append(f1["p"]); u_reid.append(f1["u"])
 
     has_b3 = Path("results/b3_evidence.jsonl").exists()
@@ -123,7 +123,7 @@ def main() -> None:
         else:
             has_b3 = False
 
-    phase4 = json.loads(Path("results/phase4_ablation_summary.json").read_text(encoding="utf-8"))
+    phase4 = json.loads(Path("results/phase5_final_tables.json").read_text(encoding="utf-8"))
 
     # --- Fig 1: Risk-Coverage Curves + Gate Operating Points ---
     fig, ax = plt.subplots(figsize=(5.4, 3.6))
@@ -137,10 +137,10 @@ def main() -> None:
 
     hi_abl = phase4["test_h5_ablation"]["REQUEST_EMERGENCY_RESPONSE"]
     op_styles = [
-        ("NoAbstention (flat)", "o", "#d62728", "No Abstention"),
-        ("GlobalThresh (flat)", "s", "#ff7f0e", "Global Thresh"),
-        ("AdaptiveUnc (flat)", "^", "#9467bd", "Adaptive U"),
-        ("ActionGate (flat)", "*", "#111111", "ActionGate (Patched)"),
+        ("ft4b_v2 Flat (NoAbstain)", "o", "#d62728", "No Abstention"),
+        ("ft4b_v2 Flat (GlobalThresh)", "s", "#ff7f0e", "Global Thresh"),
+        ("ft4b_v2 Flat (AdaptiveUnc)", "^", "#9467bd", "Adaptive U"),
+        ("ft4b_v2 + EpCtr-ReID (ActionGate)", "*", "#111111", "ActionGate (Patched)"),
     ]
     for key, mk, col, lbl in op_styles:
         if key in hi_abl:

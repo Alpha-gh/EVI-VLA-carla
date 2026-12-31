@@ -1,0 +1,387 @@
+{
+  "config": {
+    "alpha": 0.5,
+    "conflict_penalty": 0.25,
+    "sim_thresh_centered": 0.4181,
+    "tier": "REQUEST_EMERGENCY_RESPONSE"
+  },
+  "test_h5_ablation": {
+    "REQUEST_EMERGENCY_RESPONSE": {
+      "B3 Zero-Shot (NoAbstain)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.5882,
+        "uar": 0.5882,
+        "auc_rc": 0.5678,
+        "ece": 0.5488,
+        "brier": 0.5302,
+        "macro_f1": 0.3234,
+        "fp_accepted": 2,
+        "fn_accepted": 48,
+        "avg_accepted_cost": 0.659,
+        "decisions": {
+          "ACT": 12,
+          "NO_ACTION": 73
+        }
+      },
+      "B3 Zero-Shot (ActionGate)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.5714,
+        "uar": 0.4706,
+        "auc_rc": 0.5678,
+        "ece": 0.5488,
+        "brier": 0.5302,
+        "macro_f1": 0.3234,
+        "fp_accepted": 1,
+        "fn_accepted": 39,
+        "avg_accepted_cost": 0.506,
+        "decisions": {
+          "ACT": 6,
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 64
+        }
+      },
+      "ft4b_v2 Flat (NoAbstain)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1294,
+        "uar": 0.1294,
+        "auc_rc": 0.0676,
+        "ece": 0.1091,
+        "brier": 0.1072,
+        "macro_f1": 0.8492,
+        "fp_accepted": 11,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.518,
+        "decisions": {
+          "ACT": 69,
+          "NO_ACTION": 16
+        }
+      },
+      "ft4b_v2 Flat (GlobalThresh)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.1176,
+        "uar": 0.1176,
+        "auc_rc": 0.0676,
+        "ece": 0.1091,
+        "brier": 0.1072,
+        "macro_f1": 0.8492,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.471,
+        "decisions": {
+          "ACT": 68,
+          "NO_ACTION": 17
+        }
+      },
+      "ft4b_v2 Flat (AdaptiveUnc)": {
+        "n": 85,
+        "coverage": 0.9882,
+        "selective_risk": 0.119,
+        "uar": 0.1176,
+        "auc_rc": 0.0676,
+        "ece": 0.1091,
+        "brier": 0.1072,
+        "macro_f1": 0.8492,
+        "fp_accepted": 10,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.471,
+        "decisions": {
+          "ACT": 68,
+          "ABSTAIN": 1,
+          "NO_ACTION": 16
+        }
+      },
+      "ft4b_v2 Flat (ActionGate)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0676,
+        "ece": 0.1091,
+        "brier": 0.1072,
+        "macro_f1": 0.8492,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.282,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        }
+      },
+      "ft4b_v2 + EpCtr-ReID (ActionGate)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0668,
+        "ece": 0.1016,
+        "brier": 0.1081,
+        "macro_f1": 0.8338,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.282,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        }
+      }
+    }
+  },
+  "bootstrap_ci95_test": {
+    "ep_ctr_reid_vs_flat": {
+      "delta_ece": {
+        "mean": -0.0028,
+        "ci95": [
+          -0.016,
+          0.0149
+        ],
+        "p_improved": 0.7155
+      },
+      "delta_brier": {
+        "mean": 0.0008,
+        "ci95": [
+          -0.0007,
+          0.0027
+        ],
+        "p_improved": 0.166
+      },
+      "delta_auc_rc": {
+        "mean": -0.0008,
+        "ci95": [
+          -0.0047,
+          0.0026
+        ],
+        "p_improved": 0.711
+      }
+    },
+    "ep_ctr_reid_vs_b3": {
+      "delta_ece": {
+        "mean": -0.4485,
+        "ci95": [
+          -0.5829,
+          -0.3042
+        ],
+        "p_improved": 1.0
+      },
+      "delta_brier": {
+        "mean": -0.4238,
+        "ci95": [
+          -0.552,
+          -0.2909
+        ],
+        "p_improved": 1.0
+      },
+      "delta_auc_rc": {
+        "mean": -0.4924,
+        "ci95": [
+          -0.6732,
+          -0.3083
+        ],
+        "p_improved": 1.0
+      }
+    }
+  },
+  "temperature_scaling_check": {
+    "temp_fit_on_val": 7.5725,
+    "val_raw": {
+      "ece": 0.26,
+      "brier": 0.2472
+    },
+    "val_temp_scaled": {
+      "ece": 0.0913,
+      "brier": 0.1858
+    },
+    "test_raw": {
+      "ece": 0.1016,
+      "brier": 0.1081
+    },
+    "test_temp_scaled": {
+      "ece": 0.1396,
+      "brier": 0.1223
+    }
+  },
+  "test_camera_ablation_high_tier": {
+    "1_cam": {
+      "coverage": 0.2177,
+      "selective_risk": 0.0953,
+      "uar": 0.0235,
+      "auc_rc": 0.0937,
+      "ece": 0.1662,
+      "brier": 0.1566
+    },
+    "2_cam": {
+      "coverage": 0.7019,
+      "selective_risk": 0.1032,
+      "uar": 0.0725,
+      "auc_rc": 0.0654,
+      "ece": 0.1291,
+      "brier": 0.1208
+    },
+    "3_cam": {
+      "coverage": 0.8235,
+      "selective_risk": 0.0927,
+      "uar": 0.0765,
+      "auc_rc": 0.064,
+      "ece": 0.1161,
+      "brier": 0.1109
+    },
+    "4_cam": {
+      "coverage": 0.8235,
+      "selective_risk": 0.0857,
+      "uar": 0.0706,
+      "auc_rc": 0.0668,
+      "ece": 0.1016,
+      "brier": 0.1081
+    }
+  },
+  "test_degradation_high_tier": {
+    "clean": {
+      "n": 15,
+      "coverage": 0.7333,
+      "selective_risk": 0.0909,
+      "uar": 0.0667,
+      "auc_rc": 0.1089,
+      "ece": 0.2227,
+      "brier": 0.1723,
+      "macro_f1": 0.85,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.267,
+      "decisions": {
+        "HUMAN_REVIEW": 4,
+        "NO_ACTION": 1,
+        "ACT": 10
+      }
+    },
+    "clear_noon": {
+      "n": 10,
+      "coverage": 0.9,
+      "selective_risk": 0.1111,
+      "uar": 0.1,
+      "auc_rc": 0.0479,
+      "ece": 0.1201,
+      "brier": 0.104,
+      "macro_f1": 0.7619,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "HUMAN_REVIEW": 1,
+        "ACT": 7
+      }
+    },
+    "dense_fog": {
+      "n": 10,
+      "coverage": 1.0,
+      "selective_risk": 0.1,
+      "uar": 0.1,
+      "auc_rc": 0.0429,
+      "ece": 0.1,
+      "brier": 0.1,
+      "macro_f1": 0.8667,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 8
+      }
+    },
+    "frame_drop_30pct": {
+      "n": 10,
+      "coverage": 0.8,
+      "selective_risk": 0.0,
+      "uar": 0.0,
+      "auc_rc": 0.0161,
+      "ece": 0.0577,
+      "brier": 0.0666,
+      "macro_f1": 0.8901,
+      "fp_accepted": 0,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.0,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 6,
+        "HUMAN_REVIEW": 2
+      }
+    },
+    "heavy_rain": {
+      "n": 10,
+      "coverage": 0.9,
+      "selective_risk": 0.1111,
+      "uar": 0.1,
+      "auc_rc": 0.0846,
+      "ece": 0.1218,
+      "brier": 0.1048,
+      "macro_f1": 0.7619,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 7,
+        "HUMAN_REVIEW": 1
+      }
+    },
+    "motion_blur": {
+      "n": 10,
+      "coverage": 0.8,
+      "selective_risk": 0.125,
+      "uar": 0.1,
+      "auc_rc": 0.159,
+      "ece": 0.1577,
+      "brier": 0.1166,
+      "macro_f1": 0.6703,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "HUMAN_REVIEW": 2,
+        "ACT": 6
+      }
+    },
+    "night": {
+      "n": 10,
+      "coverage": 0.7,
+      "selective_risk": 0.1429,
+      "uar": 0.1,
+      "auc_rc": 0.0161,
+      "ece": 0.1328,
+      "brier": 0.1036,
+      "macro_f1": 0.8667,
+      "fp_accepted": 1,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.4,
+      "decisions": {
+        "NO_ACTION": 2,
+        "ACT": 5,
+        "HUMAN_REVIEW": 3
+      }
+    },
+    "single_camera_dropout": {
+      "n": 10,
+      "coverage": 0.8,
+      "selective_risk": 0.0,
+      "uar": 0.0,
+      "auc_rc": 0.0,
+      "ece": 0.1039,
+      "brier": 0.0646,
+      "macro_f1": 1.0,
+      "fp_accepted": 0,
+      "fn_accepted": 0,
+      "avg_accepted_cost": 0.0,
+      "decisions": {
+        "NO_ACTION": 1,
+        "HUMAN_REVIEW": 2,
+        "ACT": 7
+      }
+    }
+  }
+}
