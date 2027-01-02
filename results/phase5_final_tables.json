@@ -1,12 +1,32 @@
 {
   "config": {
+    "primary_reid": "v3_raw_blur_gated",
     "alpha": 0.5,
     "conflict_penalty": 0.25,
-    "sim_thresh_centered": 0.4181,
+    "thr_v2_ep_centered": 0.4181,
+    "thr_v3_raw": 0.7,
+    "thr_v3_ep_centered": 0.3283,
     "tier": "REQUEST_EMERGENCY_RESPONSE"
   },
   "test_h5_ablation": {
     "REQUEST_EMERGENCY_RESPONSE": {
+      "B1 Single-Cam Tracker (NoAbstain)": {
+        "n": 85,
+        "coverage": 1.0,
+        "selective_risk": 0.6235,
+        "uar": 0.6235,
+        "auc_rc": 0.6286,
+        "ece": 0.4849,
+        "brier": 0.411,
+        "macro_f1": 0.2735,
+        "fp_accepted": 27,
+        "fn_accepted": 26,
+        "avg_accepted_cost": 1.576,
+        "decisions": {
+          "ACT": 59,
+          "NO_ACTION": 26
+        }
+      },
       "B3 Zero-Shot (NoAbstain)": {
         "n": 85,
         "coverage": 1.0,
@@ -112,7 +132,7 @@
           "ACT": 56
         }
       },
-      "ft4b_v2 + EpCtr-ReID (ActionGate)": {
+      "ft4b_v2 + ReID v2 EpCtr (ActionGate)": {
         "n": 85,
         "coverage": 0.8235,
         "selective_risk": 0.0857,
@@ -129,42 +149,78 @@
           "NO_ACTION": 14,
           "ACT": 56
         }
+      },
+      "ft4b_v2 + ReID v3 EpCtr (ActionGate)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0669,
+        "ece": 0.1018,
+        "brier": 0.1081,
+        "macro_f1": 0.8459,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.282,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        }
+      },
+      "ft4b_v2 + ReID v3 Blur-Gated (ActionGate)": {
+        "n": 85,
+        "coverage": 0.8235,
+        "selective_risk": 0.0857,
+        "uar": 0.0706,
+        "auc_rc": 0.0654,
+        "ece": 0.1018,
+        "brier": 0.1081,
+        "macro_f1": 0.8459,
+        "fp_accepted": 6,
+        "fn_accepted": 0,
+        "avg_accepted_cost": 0.282,
+        "decisions": {
+          "HUMAN_REVIEW": 15,
+          "NO_ACTION": 14,
+          "ACT": 56
+        }
       }
     }
   },
   "bootstrap_ci95_test": {
-    "ep_ctr_reid_vs_flat": {
+    "reid_v3_vs_flat": {
       "delta_ece": {
         "mean": -0.0028,
         "ci95": [
-          -0.016,
-          0.0149
+          -0.0152,
+          0.0135
         ],
-        "p_improved": 0.7155
+        "p_improved": 0.7215
       },
       "delta_brier": {
-        "mean": 0.0008,
+        "mean": 0.0009,
         "ci95": [
-          -0.0007,
-          0.0027
+          -0.0008,
+          0.0028
         ],
-        "p_improved": 0.166
+        "p_improved": 0.1715
       },
       "delta_auc_rc": {
-        "mean": -0.0008,
+        "mean": -0.0022,
         "ci95": [
-          -0.0047,
-          0.0026
+          -0.0078,
+          0.0009
         ],
-        "p_improved": 0.711
+        "p_improved": 0.888
       }
     },
-    "ep_ctr_reid_vs_b3": {
+    "reid_v3_vs_b3": {
       "delta_ece": {
         "mean": -0.4485,
         "ci95": [
-          -0.5829,
-          -0.3042
+          -0.5831,
+          -0.3045
         ],
         "p_improved": 1.0
       },
@@ -172,37 +228,44 @@
         "mean": -0.4238,
         "ci95": [
           -0.552,
-          -0.2909
+          -0.291
         ],
         "p_improved": 1.0
       },
       "delta_auc_rc": {
-        "mean": -0.4924,
+        "mean": -0.4937,
         "ci95": [
-          -0.6732,
-          -0.3083
+          -0.6734,
+          -0.3093
         ],
         "p_improved": 1.0
       }
-    }
-  },
-  "temperature_scaling_check": {
-    "temp_fit_on_val": 7.5725,
-    "val_raw": {
-      "ece": 0.26,
-      "brier": 0.2472
     },
-    "val_temp_scaled": {
-      "ece": 0.0913,
-      "brier": 0.1858
-    },
-    "test_raw": {
-      "ece": 0.1016,
-      "brier": 0.1081
-    },
-    "test_temp_scaled": {
-      "ece": 0.1396,
-      "brier": 0.1223
+    "reid_v3_vs_b1": {
+      "delta_ece": {
+        "mean": -0.377,
+        "ci95": [
+          -0.4806,
+          -0.2616
+        ],
+        "p_improved": 1.0
+      },
+      "delta_brier": {
+        "mean": -0.3018,
+        "ci95": [
+          -0.395,
+          -0.2058
+        ],
+        "p_improved": 1.0
+      },
+      "delta_auc_rc": {
+        "mean": -0.5426,
+        "ci95": [
+          -0.6835,
+          -0.3971
+        ],
+        "p_improved": 1.0
+      }
     }
   },
   "test_camera_ablation_high_tier": {
@@ -226,16 +289,16 @@
       "coverage": 0.8235,
       "selective_risk": 0.0927,
       "uar": 0.0765,
-      "auc_rc": 0.064,
-      "ece": 0.1161,
+      "auc_rc": 0.0639,
+      "ece": 0.1132,
       "brier": 0.1109
     },
     "4_cam": {
       "coverage": 0.8235,
       "selective_risk": 0.0857,
       "uar": 0.0706,
-      "auc_rc": 0.0668,
-      "ece": 0.1016,
+      "auc_rc": 0.0654,
+      "ece": 0.1018,
       "brier": 0.1081
     }
   },
@@ -245,9 +308,9 @@
       "coverage": 0.7333,
       "selective_risk": 0.0909,
       "uar": 0.0667,
-      "auc_rc": 0.1089,
-      "ece": 0.2227,
-      "brier": 0.1723,
+      "auc_rc": 0.1038,
+      "ece": 0.2229,
+      "brier": 0.1728,
       "macro_f1": 0.85,
       "fp_accepted": 1,
       "fn_accepted": 0,
@@ -263,10 +326,10 @@
       "coverage": 0.9,
       "selective_risk": 0.1111,
       "uar": 0.1,
-      "auc_rc": 0.0479,
-      "ece": 0.1201,
-      "brier": 0.104,
-      "macro_f1": 0.7619,
+      "auc_rc": 0.0429,
+      "ece": 0.1198,
+      "brier": 0.1039,
+      "macro_f1": 0.8667,
       "fp_accepted": 1,
       "fn_accepted": 0,
       "avg_accepted_cost": 0.4,
@@ -317,8 +380,8 @@
       "selective_risk": 0.1111,
       "uar": 0.1,
       "auc_rc": 0.0846,
-      "ece": 0.1218,
-      "brier": 0.1048,
+      "ece": 0.1226,
+      "brier": 0.1051,
       "macro_f1": 0.7619,
       "fp_accepted": 1,
       "fn_accepted": 0,
@@ -353,8 +416,8 @@
       "selective_risk": 0.1429,
       "uar": 0.1,
       "auc_rc": 0.0161,
-      "ece": 0.1328,
-      "brier": 0.1036,
+      "ece": 0.1131,
+      "brier": 0.103,
       "macro_f1": 0.8667,
       "fp_accepted": 1,
       "fn_accepted": 0,
@@ -371,7 +434,7 @@
       "selective_risk": 0.0,
       "uar": 0.0,
       "auc_rc": 0.0,
-      "ece": 0.1039,
+      "ece": 0.1036,
       "brier": 0.0646,
       "macro_f1": 1.0,
       "fp_accepted": 0,
